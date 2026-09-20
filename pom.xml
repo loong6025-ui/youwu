@@ -121,22 +121,6 @@
 			</plugin>
 			<plugin>
 				<groupId>org.apache.maven.plugins</groupId>
-				<artifactId>maven-surefire-plugin</artifactId>
-				<configuration>
-					<!--
-					  forkCount=0 表示在 Maven 进程内跑测试，不 fork 子 JVM。
-					  原因：本机 JAVA_HOME 为 D:\jdk&idea\jdk-17.0.12，路径含 '&'，
-					  surefire 用 cmd.exe /X /C "..." 启动 fork 时会把 '&' 当成命令分隔符，
-					  导致 'D:\jdk' 不是内部或外部命令 而 fork 失败。
-
-					  根治方案：把 JAVA_HOME 指向一个不含特殊字符的路径（见蓝图 §9.4），
-					  然后删除本段配置，恢复正常 fork。
-					-->
-					<forkCount>0</forkCount>
-				</configuration>
-			</plugin>
-			<plugin>
-				<groupId>org.apache.maven.plugins</groupId>
 				<artifactId>maven-compiler-plugin</artifactId>
 				<executions>
 					<execution>
