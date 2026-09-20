@@ -4,8 +4,12 @@
 -- 字符集：utf8mb4（注意：原脚本写成了 uftbmb4，是拼写错误，会导致建库失败）
 -- 排序规则：utf8mb4_0900_ai_ci（MySQL 8 默认，对中文友好）
 --
--- 说明：本脚本按迭代阶段增量演进，当前处于 M0（地基加固），
---       只包含 user 与订单的临时模型。信息流、商品、物灵等表在 M1/M3/M4 补充。
+-- 本脚本按迭代阶段增量演进：
+--   M0 地基加固  —— user、orders（临时）
+--   M1 内容基座  —— post、item
+--   M2 社交关系  —— post_like、post_collect、comment、follow
+--   M3 交易闭环  —— trade_order、offer、dispute（orders 届时被替换）
+--   M4 物灵      —— pet、pet_chat_*
 -- ============================================================================
 
 CREATE DATABASE IF NOT EXISTS `youwu`
@@ -34,6 +38,69 @@ CREATE TABLE `user`
     UNIQUE KEY `uk_username` (`username`)
 ) ENGINE = InnoDB
   DEFAULT CHARSET = utf8mb4 COMMENT ='用户表';
+
+-- ============================================================================
+-- 宝贝（二手商品）
+--
+-- 设计要点：
+--   · 二手是【一物一价】，没有 SPU/SKU 概念，一件商品就是一条记录
+--   · condition_lv 而非 condition —— condition 是 MySQL 保留字
+--   · version 乐观锁：一物只能被一个人买走，并发下单靠它防超卖
+-- ============================================================================
+DROP TABLE IF EXISTS `item`;
+CREATE TABLE `item`
+(
+    `id`             BIGINT PRIMARY KEY AUTO_INCREMENT COMMENT '宝贝ID',
+    `seller_id`      BIGINT         NOT NULL COMMENT '卖家ID',
+    `title`          VARCHAR(100)   NOT NULL COMMENT '标题',
+    `description`    TEXT COMMENT '描述',
+    `images`         JSON                    DEFAULT NULL COMMENT '图片地址数组',
+    `category`       VARCHAR(32)             DEFAULT NULL COMMENT '分类',
+    `price`          DECIMAL(10, 2) NOT NULL COMMENT '售价',
+    `original_price` DECIMAL(10, 2)          DEFAULT NULL COMMENT '原价，用于展示折扣',
+    `condition_lv`   TINYINT                 DEFAULT NULL COMMENT '成色 1-10',
+    `negotiable`     TINYINT        NOT NULL DEFAULT 1 COMMENT '是否可小刀 0否 1是',
+    `min_price`      DECIMAL(10, 2)          DEFAULT NULL COMMENT '卖家可接受的最低价（小刀下限）',
+    `delivery`       TINYINT        NOT NULL DEFAULT 2 COMMENT '0面交 1邮寄 2都可',
+    `status`         TINYINT        NOT NULL DEFAULT 0 COMMENT '0在售 1已锁定 2已售出 3下架',
+    `version`        INT            NOT NULL DEFAULT 0 COMMENT '乐观锁版本号',
+    `create_time`    DATETIME       NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    `update_time`    DATETIME       NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+    KEY `idx_seller` (`seller_id`, `create_time`),
+    KEY `idx_status_category` (`status`, `category`)
+) ENGINE = InnoDB
+  DEFAULT CHARSET = utf8mb4 COMMENT ='宝贝表';
+
+-- ============================================================================
+-- 帖子
+--
+-- ★ 本表是产品的核心抽象所在：
+--   item_id 可空。为空 = 一条纯粹的分享；不为空 = 这条内容挂着一件在卖的宝贝。
+--   发布时只用一个编辑器、一个开关，两者在同一条信息流里混排。
+--   这样避免了"交易区 + 社区区"双引擎带来的两套治理、两套推荐。
+-- ============================================================================
+DROP TABLE IF EXISTS `post`;
+CREATE TABLE `post`
+(
+    `id`            BIGINT PRIMARY KEY AUTO_INCREMENT COMMENT '帖子ID',
+    `user_id`       BIGINT       NOT NULL COMMENT '作者ID',
+    `title`         VARCHAR(100) NOT NULL COMMENT '标题',
+    `content`       TEXT COMMENT '正文',
+    `images`        JSON                  DEFAULT NULL COMMENT '图片地址数组',
+    `tags`          JSON                  DEFAULT NULL COMMENT '标签数组',
+    `item_id`       BIGINT                DEFAULT NULL COMMENT '★关联的宝贝ID，为空即纯分享帖',
+    `status`        TINYINT      NOT NULL DEFAULT 1 COMMENT '0草稿 1已发布 2已删除 3审核不通过',
+    `view_count`    INT          NOT NULL DEFAULT 0 COMMENT '浏览数',
+    `like_count`    INT          NOT NULL DEFAULT 0 COMMENT '点赞数',
+    `collect_count` INT          NOT NULL DEFAULT 0 COMMENT '收藏数',
+    `comment_count` INT          NOT NULL DEFAULT 0 COMMENT '评论数',
+    `create_time`   DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    `update_time`   DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+    KEY `idx_user_time` (`user_id`, `create_time`),
+    KEY `idx_status_time` (`status`, `create_time`),
+    KEY `idx_item` (`item_id`)
+) ENGINE = InnoDB
+  DEFAULT CHARSET = utf8mb4 COMMENT ='帖子表';
 
 -- ============================================================================
 -- 订单（临时模型）

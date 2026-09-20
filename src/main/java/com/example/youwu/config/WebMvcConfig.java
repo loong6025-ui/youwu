@@ -9,9 +9,10 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 /**
  * Web 层配置：注册鉴权拦截器。
  *
- * 白名单思路是【默认拦截，显式放行】——
- * 新增接口默认受保护，忘记配置的后果是"接口不可用"（立刻会被发现），
- * 而不是"接口裸奔"（可能很久都没人发现）。这个失败方向是刻意选的。
+ * 拦截器覆盖全部 /api/**，公开规则由 {@link JwtInterceptor} 内部按
+ * "HTTP 方法 + 路径"判断，而不是在这里用 excludePathPatterns。
+ * 原因见 JwtInterceptor 的类注释：仅凭路径无法区分
+ * GET /api/posts/{id}（公开）与 POST /api/posts（需登录）。
  */
 @Configuration
 @RequiredArgsConstructor
@@ -22,16 +23,6 @@ public class WebMvcConfig implements WebMvcConfigurer {
     @Override
     public void addInterceptors(InterceptorRegistry registry) {
         registry.addInterceptor(jwtInterceptor)
-                .addPathPatterns("/api/**")
-                .excludePathPatterns(
-                        // 认证入口
-                        "/api/user/register",
-                        "/api/user/login",
-                        // 公开浏览类接口（信息流、帖子详情、商品详情、他人主页）
-                        "/api/feed/**",
-                        "/api/search/**",
-                        // 错误页
-                        "/error"
-                );
+                .addPathPatterns("/api/**");
     }
 }

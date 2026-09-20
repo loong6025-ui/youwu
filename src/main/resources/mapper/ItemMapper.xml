@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<mapper namespace="com.example.youwu.mapper.ItemMapper">
+
+    <!--
+      原子锁定商品。M3 下单流程的入口，现在先把语句备好并纳入 XML 校验
+      （MyBatis 会在启动时检查映射完整性，缺语句的接口方法会直接暴露）。
+
+      为什么不能写成 "selectById 判断 status 再 updateById"：
+      两条语句之间存在时间窗口，两个并发请求可能同时读到 status=0，
+      结果同一件商品被下了两单 —— 二手是一物一价，这就是超卖。
+      这里把判断条件放进 WHERE，靠 UPDATE 自身的原子性 + 影响行数
+      判定成败，等价于数据库层面的 CAS。
+
+      seller_id != buyerId 一并放进条件：不允许买自己的东西，
+      省掉一次额外的查询。
+    -->
+    <update id="lockForSale">
+        UPDATE item
+        SET status     = 1,
+            version    = version + 1,
+            update_time = NOW()
+        WHERE id = #{itemId}
+          AND status = 0
+          AND seller_id != #{buyerId}
+    </update>
+
+</mapper>

@@ -1,0 +1,104 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<mapper namespace="com.example.youwu.mapper.PostMapper">
+
+    <!--
+      这里必须手写 resultMap，不能依赖 MyBatis-Plus 的 autoResultMap：
+      autoResultMap 只对 BaseMapper 自带方法生效，自定义 XML 查询不会应用它，
+      结果是 images/tags 两个 JSON 字段拿不到 typeHandler，反序列化直接失败。
+    -->
+    <resultMap id="postVOMap" type="com.example.youwu.vo.PostVO">
+        <id     column="id"               property="id"/>
+        <result column="title"            property="title"/>
+        <result column="content"          property="content"/>
+        <result column="images"           property="images"
+                typeHandler="com.baomidou.mybatisplus.extension.handlers.JacksonTypeHandler"/>
+        <result column="tags"             property="tags"
+                typeHandler="com.baomidou.mybatisplus.extension.handlers.JacksonTypeHandler"/>
+
+        <result column="user_id"          property="userId"/>
+        <result column="author_nickname"  property="authorNickname"/>
+        <result column="author_avatar"    property="authorAvatar"/>
+
+        <result column="item_id"          property="itemId"/>
+        <result column="price"            property="price"/>
+        <result column="original_price"   property="originalPrice"/>
+        <result column="condition_lv"     property="conditionLv"/>
+        <result column="negotiable"       property="negotiable"/>
+        <result column="item_status"      property="itemStatus"/>
+
+        <result column="view_count"       property="viewCount"/>
+        <result column="like_count"       property="likeCount"/>
+        <result column="collect_count"    property="collectCount"/>
+        <result column="comment_count"    property="commentCount"/>
+        <result column="create_time"      property="createTime"/>
+    </resultMap>
+
+    <sql id="feedColumns">
+        p.id, p.title, p.content, p.images, p.tags,
+        p.user_id, p.item_id,
+        p.view_count, p.like_count, p.collect_count, p.comment_count,
+        p.create_time,
+        u.nickname AS author_nickname,
+        u.avatar_url AS author_avatar,
+        i.price, i.original_price, i.condition_lv, i.negotiable,
+        i.status AS item_status
+    </sql>
+
+    <sql id="feedJoins">
+        FROM post p
+        JOIN `user` u ON u.id = p.user_id
+        LEFT JOIN item i ON i.id = p.item_id
+    </sql>
+
+    <!--
+      排序公式（对应蓝图 §3.2.2）：
+
+        score = 0.7 × 热度分 + 0.3 × 时间衰减分
+
+        热度分   = log10(1 + 赞×1 + 藏×2 + 评×3 + 浏览×0.05)
+        时间衰减 = exp(-小时差 / 48)       （48 小时半衰期）
+
+      注意：XML 注释中不能出现连续两个 ASCII 连字符，否则解析直接失败。
+      下面这类说明一律用中文括号或全角破折号 —— 不能用 ASCII 的双短横。
+
+      M1 只实现这两项：标签匹配与社交关系需要用户兴趣标签和关注表，
+      分别属于 M1 后半与 M2，届时在此处补上 0.3 和 0.1 的权重并重新归一化。
+
+      log10 的底数保证热度增长是指数收敛的 —— 一万赞只比一百赞多一倍分，
+      避免头部内容永久霸榜。
+    -->
+    <select id="selectFeed" resultMap="postVOMap">
+        SELECT
+            <include refid="feedColumns"/>
+        <include refid="feedJoins"/>
+        WHERE p.status = 1
+        ORDER BY (
+            0.7 * LOG10(1 + p.like_count * 1 + p.collect_count * 2
+                          + p.comment_count * 3 + p.view_count * 0.05)
+            + 0.3 * EXP(-TIMESTAMPDIFF(HOUR, p.create_time, NOW()) / 48.0)
+        ) DESC, p.id DESC
+        LIMIT #{offset}, #{size}
+    </select>
+
+    <select id="selectByUserId" resultMap="postVOMap">
+        SELECT
+            <include refid="feedColumns"/>
+        <include refid="feedJoins"/>
+        WHERE p.status = 1
+          AND p.user_id = #{userId}
+        ORDER BY p.id DESC
+        LIMIT #{offset}, #{size}
+    </select>
+
+    <select id="selectVoById" resultMap="postVOMap">
+        SELECT
+            <include refid="feedColumns"/>
+        <include refid="feedJoins"/>
+        WHERE p.id = #{id}
+          AND p.status = 1
+    </select>
+
+</mapper>
