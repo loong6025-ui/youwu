@@ -22,6 +22,18 @@ uploads/
 ### 日志 ###
 *.log
 
+### 前端 (web/) ###
+node_modules/
+dist/
+dist-ssr/
+.vite/
+*.local
+
+# 前端测试与覆盖率产物
+coverage/
+playwright-report/
+test-results/
+
 !**/src/main/**/target/
 !**/src/test/**/target/
 

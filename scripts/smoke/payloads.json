@@ -1,0 +1,28 @@
+{
+  "_comment": "冒烟测试用的请求体。中文必须经由文件传递 —— git-bash 命令行里直接写中文会以 GBK 字节发出，后端按 UTF-8 解析即失败。",
+  "register": { "username": "smokeuser", "password": "smokepass123", "nickname": "冒烟测试用户" },
+  "login": { "username": "smokeuser", "password": "smokepass123" },
+  "postShare": {
+    "title": "今天天气真好",
+    "content": "随便拍拍，记录一下生活",
+    "tags": ["日常", "随手拍"]
+  },
+  "postWithItem": {
+    "title": "出个吃灰的胶片机",
+    "content": "去年冲动买的，拍了两卷就吃灰了。成色很好，功能一切正常。",
+    "tags": ["胶片", "摄影"],
+    "item": {
+      "price": 450.0,
+      "originalPrice": 1299.0,
+      "conditionLv": 9,
+      "negotiable": true,
+      "minPrice": 400.0,
+      "delivery": 2,
+      "category": "数码"
+    }
+  },
+  "postBlocked": {
+    "title": "好货低价出",
+    "content": "想要的加我微信 zhang123456 详聊，可以便宜"
+  }
+}

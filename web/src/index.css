@@ -1,0 +1,165 @@
+@import 'tailwindcss';
+
+/* ============================================================================
+   有物 · 设计系统
+
+   目标感受：简洁、克制、有呼吸感。绝不能像后台管理系统 ——
+   那是 Element Plus 那类组件库最大的陷阱，也是本项目前端选型的核心诉求。
+
+   三条纪律（对应蓝图 §7.1）：
+     1. 珊瑚色（accent）只用于交易动作（想要/下单/付款），一屏不超过 2 处。
+        这是给用户的潜意识信号：看到珊瑚色 = 要花钱了。
+     2. 优先用边框而非阴影分隔 —— 这是「简洁」的关键。
+     3. 用 oklch 而非 hex：感知均匀，调深浅色时不会偏移色相。
+
+   用类名控制暗色模式（<html class="dark">），而不是 prefers-color-scheme，
+   这样用户可以手动切换而不受系统设置绑架。
+   ========================================================================= */
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  /* ---- 主色：低饱和青绿 ----
+     区别于小红书的高饱和红和闲鱼的黄，传达"安静、可信、不喧哗" */
+  --color-primary: oklch(0.55 0.09 195);
+  --color-primary-hover: oklch(0.48 0.09 195);
+  --color-primary-subtle: oklch(0.96 0.02 195);
+
+  /* ---- 强调色：珊瑚。只用于交易动作 ---- */
+  --color-accent: oklch(0.7 0.14 35);
+  --color-accent-hover: oklch(0.63 0.15 35);
+  --color-accent-subtle: oklch(0.96 0.03 35);
+
+  /* ---- 语义色 ---- */
+  --color-success: oklch(0.6 0.1 155);
+  --color-warning: oklch(0.72 0.13 75);
+  --color-danger: oklch(0.58 0.18 25);
+
+  /* ---- 中性色阶 ---- */
+  --color-bg: oklch(0.99 0.002 200);
+  --color-surface: oklch(1 0 0);
+  --color-surface-hover: oklch(0.975 0.003 200);
+  --color-border: oklch(0.92 0.005 200);
+  --color-border-strong: oklch(0.86 0.008 200);
+  --color-muted: oklch(0.6 0.01 200);
+  --color-fg: oklch(0.22 0.02 200);
+
+  /* ---- 字体 ----
+     中文正文行高至少 1.6：中文没有西文的 x-height 缓冲，行高不够会非常挤 */
+  --font-sans:
+    'PingFang SC', 'HarmonyOS Sans SC', 'Microsoft YaHei', -apple-system,
+    BlinkMacSystemFont, 'Segoe UI', 'Noto Sans SC', sans-serif;
+  --font-mono: 'JetBrains Mono', 'SF Mono', Consolas, monospace;
+
+  /* ---- 圆角 ---- */
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 16px;
+  --radius-xl: 20px;
+
+  /* ---- 阴影：只有两级，且极轻。优先用边框分隔 ---- */
+  --shadow-sm: 0 1px 2px oklch(0 0 0 / 0.04);
+  --shadow-md: 0 4px 12px oklch(0 0 0 / 0.06);
+}
+
+/* ============================================================================
+   暗色模式
+   深色不用纯黑 —— 纯黑在大屏上对比过强、显得廉价。
+   用带一点色相偏移的深灰，和主色的青绿同调。
+   ========================================================================= */
+.dark {
+  --color-bg: oklch(0.17 0.01 200);
+  --color-surface: oklch(0.21 0.01 200);
+  --color-surface-hover: oklch(0.25 0.012 200);
+  --color-border: oklch(0.28 0.01 200);
+  --color-border-strong: oklch(0.35 0.012 200);
+  --color-fg: oklch(0.93 0.005 200);
+  --color-muted: oklch(0.65 0.01 200);
+  --color-primary-subtle: oklch(0.28 0.03 195);
+  --color-accent-subtle: oklch(0.3 0.04 35);
+}
+
+/* ============================================================================
+   基础样式
+   ========================================================================= */
+
+@layer base {
+  html {
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  body {
+    background-color: var(--color-bg);
+    color: var(--color-fg);
+    font-family: var(--font-sans);
+    font-size: 14px;
+    line-height: 1.6; /* 中文正文的下限 */
+  }
+
+  /* 数字用等宽感更强的字体，价格、计数对齐更整齐 */
+  .tabular {
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* 滚动条：细、低调，不抢视觉 */
+  ::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+  ::-webkit-scrollbar-thumb {
+    background-color: var(--color-border-strong);
+    border-radius: 9999px;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+}
+
+/* ============================================================================
+   动画
+   克制优先：反馈类动画不超过 200ms，装饰类不超过 300ms。
+   ========================================================================= */
+
+@layer utilities {
+  /* 图片加载完成前的骨架屏 */
+  @keyframes shimmer {
+    100% {
+      transform: translateX(100%);
+    }
+  }
+
+  .skeleton {
+    position: relative;
+    overflow: hidden;
+    background-color: var(--color-border);
+  }
+  .skeleton::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    transform: translateX(-100%);
+    background-image: linear-gradient(
+      90deg,
+      transparent,
+      oklch(1 0 0 / 0.35),
+      transparent
+    );
+    animation: shimmer 1.6s infinite;
+  }
+
+  /* 卡片入场：轻微上移 + 淡入，不做花哨的位移 */
+  @keyframes rise-in {
+    from {
+      opacity: 0;
+      transform: translateY(8px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+  .rise-in {
+    animation: rise-in 0.28s ease-out both;
+  }
+}
