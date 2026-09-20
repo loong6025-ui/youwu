@@ -1,0 +1,65 @@
+# ==========================================================================
+# 提交进 Git 的版本：只有占位符，没有任何真实凭证。
+#
+# 敏感值一律通过环境变量注入，且【不提供默认值】——
+# 缺失时应用启动即失败，好过静默使用错误配置跑起来。
+#
+# 本地开发：复制 application-local.yaml.example 为 application-local.yaml，
+#          填入真实值（该文件已被 .gitignore 忽略）
+# ==========================================================================
+
+spring:
+  application:
+    name: youwu
+
+  datasource:
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    url: ${DB_URL:jdbc:mysql://localhost:3306/youwu?useUnicode=true&characterEncoding=utf8&useSSL=false&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true}
+    username: ${DB_USERNAME:root}
+    # ★ 无默认值：未配置时启动直接失败
+    password: ${DB_PASSWORD}
+
+  # 物灵（AI）—— M4 由物灵模块实际使用。
+  #
+  # ★ 为什么默认全部 none：
+  #   Spring AI 的 openai starter 会自动装配【所有】模型类型（对话/图像/语音合成/
+  #   语音识别/向量/审核）。这些 Bean 在没有 API Key 时会让应用【启动失败】——
+  #   也就是说没配 AI Key 的话，连基础功能都跑不起来。
+  #   默认关闭，需要时通过环境变量显式激活，这样 M0-M3 的开发不被 AI 配置阻塞。
+  #
+  # ★ 激活物灵的方式：设置 AI_CHAT_MODEL=openai 且 AI_API_KEY=<你的 key>
+  ai:
+    model:
+      chat: ${AI_CHAT_MODEL:none}
+      embedding: none
+      image: none
+      moderation: none
+      audio:
+        speech: none
+        transcription: none
+    openai:
+      api-key: ${AI_API_KEY:}
+      base-url: ${AI_BASE_URL:}
+
+server:
+  port: ${SERVER_PORT:8080}
+
+app:
+  jwt:
+    # ★ 无默认值：未配置时启动直接失败。长度须 >= 32 字节（HS256 要求）
+    secret: ${JWT_SECRET}
+    expire-hours: ${JWT_EXPIRE_HOURS:24}
+
+mybatis-plus:
+  configuration:
+    map-underscore-to-camel-case: true
+  global-config:
+    banner: false
+    db-config:
+      id-type: auto
+      # 逻辑删除暂不启用：需要每张表都有 deleted 字段，M1 设计完整表结构时统一加，
+      # 现在开了会导致对不含该字段的表查询直接报错。
+
+logging:
+  level:
+    com.example.youwu: ${LOG_LEVEL:INFO}

@@ -1,0 +1,35 @@
+# ============================================================================
+# 测试专用配置（profile: test）
+#
+# ★ 为什么文件名是 application-test.yaml 而不是 application.yaml：
+#   Spring Boot 在 classpath 上加载 application.yaml 时，测试资源优先于主资源，
+#   如果测试目录下也叫 application.yaml，主配置会被【整个遮蔽】——包括
+#   spring.ai.model.* 这类开关，导致"明明配了却不生效"。
+#   用 profile 专属文件名 + @ActiveProfiles("test")，主配置正常加载，
+#   本文件只做覆盖。
+#
+# 这里出现的是【本地一次性测试库】的连接信息，不是生产凭证：
+#   - youwu_test 库可随时 DROP 重建，不承载任何真实数据
+#   - youwu_test 账号仅有 youwu_test.* 的权限，无法访问 youwu 库
+# 创建方式见 docs/产品与工程蓝图.md §8.3
+#
+# 真实环境凭证（DB_PASSWORD / JWT_SECRET）绝不出现在任何提交的文件里。
+# ============================================================================
+
+spring:
+  datasource:
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    url: jdbc:mysql://localhost:3306/youwu_test?useUnicode=true&characterEncoding=utf8&useSSL=false&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true
+    username: youwu_test
+    password: youwu_test_pw
+
+app:
+  jwt:
+    # 测试专用固定密钥，长度 >= 32 字节。与生产 JWT_SECRET 无任何关系。
+    secret: test-only-jwt-secret-do-not-use-in-production-0123456789
+    expire-hours: 1
+
+logging:
+  level:
+    root: WARN
+    com.example.youwu: INFO
