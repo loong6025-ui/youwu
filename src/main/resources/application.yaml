@@ -12,6 +12,20 @@ spring:
   application:
     name: youwu
 
+  # 本地开发便利性：自动读取项目根目录的 .env（该文件已被 .gitignore 忽略）。
+  #
+  # 为什么需要这个：
+  #   下面的 DB_PASSWORD / JWT_SECRET 都是【无默认值】的必填项（缺失即拒绝启动）。
+  #   这是刻意的 fail-fast 设计 —— 但如果不提供一条便捷的注入通道，
+  #   开发者就得每次去 IDE 里配环境变量，摩擦太大，反而会诱使人把密码写回配置文件。
+  #   用 .env 把"安全"和"便捷"同时满足。
+  #
+  # 用 optional: 前缀，文件不存在时不报错 —— 部署环境用真正的环境变量即可。
+  config:
+    import:
+      - optional:file:.env[.properties]
+      - optional:file:application-local.yaml
+
   datasource:
     driver-class-name: com.mysql.cj.jdbc.Driver
     url: ${DB_URL:jdbc:mysql://localhost:3306/youwu?useUnicode=true&characterEncoding=utf8&useSSL=false&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true}
