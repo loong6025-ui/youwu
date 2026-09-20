@@ -23,8 +23,12 @@ npm run dev     # http://localhost:5173
 
 ```bash
 npm run build   # tsc -b && vite build
-npm run preview # 本地预览构建产物
+npm run preview # 本地预览构建产物 → http://localhost:4173
 ```
+
+> `preview` 与 `dev` 共用同一份 `/api` 代理配置（见 `vite.config.ts`）。
+> Vite 的代理**只在 dev server 生效**，`preview` 必须单独配置 ——
+> 否则构建产物里所有接口都会 404。这一点已经踩过，配置已补上。
 
 ## 目录
 
