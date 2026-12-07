@@ -101,4 +101,16 @@
           AND p.status = 1
     </select>
 
+    <select id="selectFollowingFeed" resultMap="postVOMap">
+        SELECT
+            <include refid="feedColumns"/>
+        <include refid="feedJoins"/>
+        WHERE p.status = 1
+          AND p.user_id IN (
+              SELECT followee_id FROM follow WHERE follower_id = #{userId}
+          )
+        ORDER BY p.id DESC
+        LIMIT #{offset}, #{size}
+    </select>
+
 </mapper>

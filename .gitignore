@@ -22,6 +22,12 @@ uploads/
 ### 日志 ###
 *.log
 
+### 个人求职材料 —— 不进入仓库 ###
+resume/
+deck/
+docs/面试讲解手册.md
+docs/故障故事与性能优化.md
+
 ### 前端 (web/) ###
 node_modules/
 dist/

@@ -1,8 +1,10 @@
-import { Heart } from 'lucide-react'
+import { Heart, Star } from 'lucide-react'
+import { useState, type MouseEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { Avatar, Badge, Skeleton } from '@/components/ui/misc'
+import { api } from '@/lib/api'
 import { CONDITION_LABEL, cn, formatCount, formatPrice, relativeTime } from '@/lib/utils'
-import type { PostVO } from '@/types'
+import type { InteractionVO, PostVO } from '@/types'
 
 /**
  * 信息流卡片。
@@ -17,6 +19,29 @@ import type { PostVO } from '@/types'
  */
 export function PostCard({ post }: { post: PostVO }) {
   const cover = post.images?.[0]
+  const [liked, setLiked] = useState(post.liked)
+  const [collected, setCollected] = useState(post.collected)
+  const [likeCount, setLikeCount] = useState(post.likeCount)
+  const [collectCount, setCollectCount] = useState(post.collectCount)
+  const [busy, setBusy] = useState(false)
+
+  const toggle = async (e: MouseEvent<HTMLButtonElement>, kind: 'like' | 'collect') => {
+    e.preventDefault()
+    e.stopPropagation()
+    if (busy) return
+    setBusy(true)
+    try {
+      const result = await api.post<InteractionVO>(`/api/posts/${post.id}/${kind}`)
+      setLiked(result.liked)
+      setCollected(result.collected)
+      setLikeCount(result.likeCount)
+      setCollectCount(result.collectCount)
+    } catch {
+      // 401 由 api.ts 统一跳登录；其他错误静默，不打断浏览
+    } finally {
+      setBusy(false)
+    }
+  }
 
   return (
     <Link
@@ -90,10 +115,38 @@ export function PostCard({ post }: { post: PostVO }) {
           </div>
 
           <div className="flex shrink-0 items-center gap-2 text-[12px] text-muted">
-            <span className="inline-flex items-center gap-0.5">
-              <Heart className="size-3.5" strokeWidth={1.8} />
-              <span className="tabular">{formatCount(post.likeCount)}</span>
-            </span>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={(e) => toggle(e, 'like')}
+              className="inline-flex items-center gap-0.5 transition-colors hover:text-red-500 disabled:opacity-60"
+              aria-label={liked ? '取消点赞' : '点赞'}
+            >
+              <Heart
+                className={cn(
+                  'size-3.5 transition-colors',
+                  liked ? 'fill-red-500 text-red-500' : 'text-muted',
+                )}
+                strokeWidth={1.8}
+              />
+              <span className="tabular">{formatCount(likeCount)}</span>
+            </button>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={(e) => toggle(e, 'collect')}
+              className="inline-flex items-center gap-0.5 transition-colors hover:text-amber-500 disabled:opacity-60"
+              aria-label={collected ? '取消收藏' : '收藏'}
+            >
+              <Star
+                className={cn(
+                  'size-3.5 transition-colors',
+                  collected ? 'fill-amber-400 text-amber-500' : 'text-muted',
+                )}
+                strokeWidth={1.8}
+              />
+              <span className="tabular">{formatCount(collectCount)}</span>
+            </button>
             <span className="tabular">{relativeTime(post.createTime)}</span>
           </div>
         </div>

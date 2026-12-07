@@ -1,23 +1,103 @@
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, Heart, MessageCircle, Star } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { Button } from '@/components/ui/button'
 import { Avatar, Badge, EmptyState, Skeleton } from '@/components/ui/misc'
-import { api } from '@/lib/api'
-import { CONDITION_LABEL, formatCount, formatPrice, relativeTime } from '@/lib/utils'
+import { CommentsSection } from '@/components/CommentsSection'
+import { api, ApiError } from '@/lib/api'
+import { CONDITION_LABEL, cn, formatCount, formatPrice, relativeTime } from '@/lib/utils'
 import { useAuth } from '@/store/auth'
-import type { PostVO } from '@/types'
+import type { InteractionVO, PostVO } from '@/types'
 
 export function PostDetailPage() {
   const { postId } = useParams<{ postId: string }>()
   const navigate = useNavigate()
+  const queryClient = useQueryClient()
   const { user } = useAuth()
 
   const { data: post, isLoading, isError } = useQuery({
     queryKey: ['post', postId],
-    queryFn: () => api.get<PostVO>(`/api/posts/${postId}`, false),
+    queryFn: () => api.get<PostVO>(`/api/posts/${postId}`),
     enabled: Boolean(postId),
   })
+
+  const [liked, setLiked] = useState(false)
+  const [collected, setCollected] = useState(false)
+  const [followed, setFollowed] = useState(false)
+  const [likeCount, setLikeCount] = useState(0)
+  const [collectCount, setCollectCount] = useState(0)
+  const [busy, setBusy] = useState(false)
+  const [ordering, setOrdering] = useState(false)
+  const [orderError, setOrderError] = useState<string | null>(null)
+  // 同一个帖子重试下单必须复用同一个幂等键，否则网络抖动会变成两条订单。
+  const orderKeys = useRef<Record<string, string>>({})
+
+  useEffect(() => {
+    if (!post) return
+    setLiked(post.liked)
+    setCollected(post.collected)
+    setFollowed(post.followed)
+    setLikeCount(post.likeCount)
+    setCollectCount(post.collectCount)
+  }, [post])
+
+  const toggleInteraction = async (kind: 'like' | 'collect') => {
+    if (!post || busy) return
+    setBusy(true)
+    try {
+      const result = await api.post<InteractionVO>(`/api/posts/${post.id}/${kind}`)
+      setLiked(result.liked)
+      setCollected(result.collected)
+      setLikeCount(result.likeCount)
+      setCollectCount(result.collectCount)
+    } catch {
+      // 401 由 api.ts 统一跳登录
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const createOrder = async () => {
+    if (!post?.itemId || ordering) return
+    if (!user) {
+      navigate('/login')
+      return
+    }
+    setOrderError(null)
+    setOrdering(true)
+    const key = orderKeys.current[post.id] ?? crypto.randomUUID()
+    orderKeys.current[post.id] = key
+    try {
+      await api.post<number>(
+        '/api/orders',
+        { itemId: post.itemId, idempotencyKey: key },
+        true,
+        { 'Idempotency-Key': key },
+      )
+      await queryClient.invalidateQueries({ queryKey: ['post', postId] })
+      void queryClient.invalidateQueries({ queryKey: ['feed'] })
+      navigate('/orders')
+    } catch (error) {
+      setOrderError(error instanceof ApiError ? error.message : '下单失败，请重试')
+      await queryClient.invalidateQueries({ queryKey: ['post', postId] })
+    } finally {
+      setOrdering(false)
+    }
+  }
+
+  const toggleFollow = async () => {
+    if (!post || busy) return
+    setBusy(true)
+    try {
+      const next = await api.post<boolean>(`/api/users/${post.userId}/follow`)
+      setFollowed(next)
+    } catch {
+      // 401 由 api.ts 统一跳登录
+    } finally {
+      setBusy(false)
+    }
+  }
 
   if (isLoading) {
     return (
@@ -79,6 +159,16 @@ export function PostDetailPage() {
           </p>
           <p className="text-[12px] text-muted">{relativeTime(post.createTime)}</p>
         </div>
+        {user && user.id !== post.userId && (
+          <Button
+            variant={followed ? 'outline' : 'primary'}
+            size="sm"
+            loading={busy}
+            onClick={toggleFollow}
+          >
+            {followed ? '已关注' : '关注'}
+          </Button>
+        )}
       </div>
 
       {/* 标题与正文 */}
@@ -120,7 +210,9 @@ export function PostDetailPage() {
                   </Badge>
                 )}
                 {post.negotiable === 1 && <Badge tone="trade">可小刀</Badge>}
+                {post.itemStatus === 1 && <Badge tone="primary">交易中</Badge>}
                 {post.itemStatus === 2 && <Badge tone="warning">已售出</Badge>}
+                {post.itemStatus === 3 && <Badge tone="neutral">已下架</Badge>}
               </div>
             </div>
 
@@ -128,6 +220,14 @@ export function PostDetailPage() {
             {post.itemStatus === 2 ? (
               <Button variant="outline" size="lg" disabled>
                 已售出
+              </Button>
+            ) : post.itemStatus === 1 ? (
+              <Button variant="outline" size="lg" disabled>
+                交易中
+              </Button>
+            ) : post.itemStatus === 3 ? (
+              <Button variant="outline" size="lg" disabled>
+                已下架
               </Button>
             ) : isOwner ? (
               <Button variant="outline" size="lg" disabled>
@@ -137,33 +237,62 @@ export function PostDetailPage() {
               <Button
                 variant="trade"
                 size="lg"
-                onClick={() =>
-                  alert('下单流程属于 M3 交易闭环，当前阶段尚未实现')
-                }
+                loading={ordering}
+                onClick={createOrder}
               >
                 想要
               </Button>
             )}
           </div>
 
-          {post.negotiable === 1 && (
-            <p className="mt-3 text-[12px] text-muted">
-              卖家接受议价。交易全程在平台内完成，不要脱离平台私下转账。
+          {orderError && (
+            <p className="mt-3 rounded-[var(--radius-md)] bg-danger/8 px-3 py-2 text-[12px] text-danger">
+              {orderError}
             </p>
           )}
+
+          <p className="mt-3 text-[12px] leading-5 text-muted">
+            {post.negotiable === 1
+              ? '卖家接受议价。交易全程在平台内完成，不要脱离平台私下转账。'
+              : '交易全程在平台内完成，不要脱离平台私下转账。'}
+            {' '}
+            交易状态可在
+            <Link to="/orders" className="mx-1 text-primary hover:underline">
+              我的订单
+            </Link>
+            查看。
+          </p>
         </div>
       )}
 
       {/* 互动栏 */}
       <div className="mt-6 flex items-center gap-6 border-t border-border pt-4 text-muted">
-        <span className="inline-flex items-center gap-1.5 text-[13px]">
-          <Heart className="size-4" strokeWidth={1.8} />
-          <span className="tabular">{formatCount(post.likeCount)}</span>
-        </span>
-        <span className="inline-flex items-center gap-1.5 text-[13px]">
-          <Star className="size-4" strokeWidth={1.8} />
-          <span className="tabular">{formatCount(post.collectCount)}</span>
-        </span>
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => toggleInteraction('like')}
+          className="inline-flex items-center gap-1.5 text-[13px] transition-colors hover:text-red-500 disabled:opacity-60"
+          aria-label={liked ? '取消点赞' : '点赞'}
+        >
+          <Heart
+            className={cn('size-4', liked ? 'fill-red-500 text-red-500' : '')}
+            strokeWidth={1.8}
+          />
+          <span className="tabular">{formatCount(likeCount)}</span>
+        </button>
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => toggleInteraction('collect')}
+          className="inline-flex items-center gap-1.5 text-[13px] transition-colors hover:text-amber-500 disabled:opacity-60"
+          aria-label={collected ? '取消收藏' : '收藏'}
+        >
+          <Star
+            className={cn('size-4', collected ? 'fill-amber-400 text-amber-500' : '')}
+            strokeWidth={1.8}
+          />
+          <span className="tabular">{formatCount(collectCount)}</span>
+        </button>
         <span className="inline-flex items-center gap-1.5 text-[13px]">
           <MessageCircle className="size-4" strokeWidth={1.8} />
           <span className="tabular">{formatCount(post.commentCount)}</span>
@@ -172,6 +301,8 @@ export function PostDetailPage() {
           {formatCount(post.viewCount)} 次浏览
         </span>
       </div>
+
+      <CommentsSection postId={post.id} />
 
       {isOwner && (
         <p className="mt-6 text-[12px] text-muted">

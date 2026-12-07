@@ -1,4 +1,4 @@
-import { Compass, Home, LogIn, LogOut, PlusSquare, User } from 'lucide-react'
+import { BarChart3, Bot, Compass, Home, LogIn, LogOut, PawPrint, PlusSquare, ReceiptText, User } from 'lucide-react'
 import { Link, useLocation } from 'react-router-dom'
 import { Avatar } from '@/components/ui/misc'
 import { cn } from '@/lib/utils'
@@ -18,6 +18,10 @@ const NAV_ITEMS = [
   { to: '/', icon: Home, label: '发现' },
   { to: '/following', icon: Compass, label: '关注' },
   { to: '/publish', icon: PlusSquare, label: '发布' },
+  { to: '/orders', icon: ReceiptText, label: '订单' },
+  { to: '/agent', icon: Bot, label: '数据助手' },
+  { to: '/pet', icon: PawPrint, label: '物灵' },
+  { to: '/dashboard', icon: BarChart3, label: '数据看板' },
 ]
 
 export function NavBar() {
@@ -97,7 +101,7 @@ export function NavBar() {
               to={to}
               aria-label={label}
               className={cn(
-                'flex flex-col items-center gap-0.5 px-4 py-1',
+                'flex flex-col items-center gap-0.5 px-2.5 py-1',
                 active ? 'text-primary' : 'text-muted',
               )}
             >

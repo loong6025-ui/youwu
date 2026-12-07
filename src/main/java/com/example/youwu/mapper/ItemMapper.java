@@ -7,7 +7,7 @@ import org.apache.ibatis.annotations.Param;
 public interface ItemMapper extends BaseMapper<Item> {
 
     /**
-     * 原子锁定商品（M3 下单时使用）。
+     * 原子锁定商品（下单时使用）。
      *
      * 为什么不是"先 selectById 判断 status 再 updateById"：
      *   那种写法在并发下会超卖 —— 两个请求可能同时读到 status=0。

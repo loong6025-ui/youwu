@@ -45,6 +45,12 @@ export interface PostVO {
   likeCount: number
   collectCount: number
   commentCount: number
+
+  /** 当前登录用户是否已点赞/收藏/关注作者 */
+  liked: boolean
+  collected: boolean
+  followed: boolean
+
   createTime: string
 
   /** 后端 isForSale() 的序列化结果，等价于 itemId != null */
@@ -78,4 +84,128 @@ export interface UserVO {
   bio: string | null
   creditScore: number
   createTime: string
+}
+
+/** 数据 Agent 回答。mode: spring-ai / rule-based / weekly-report */
+export interface AgentChatResponse {
+  answer: string
+  mode: string
+}
+
+/** 物灵形象参数 */
+export interface AvatarHint {
+  palette: string
+  eyes: string
+  ears: string
+  accent?: string
+}
+
+/** 物灵档案 */
+export interface PetProfileVO {
+  id: number
+  name: string
+  species: string
+  tagline: string
+  traits: string[]
+  avatarHint: AvatarHint
+  tone: string | null
+  active: boolean
+}
+
+/** 物灵历史消息 */
+export interface PetMessageVO {
+  id: number
+  role: 'user' | 'pet'
+  content: string
+  mode: string | null
+  createTime: string
+}
+
+/** 物灵对话回答。mode: spring-ai / rule-based */
+export interface PetChatResponse {
+  answer: string
+  mode: string
+}
+
+/** 点赞/收藏切换结果 */
+export interface InteractionVO {
+  liked: boolean
+  collected: boolean
+  likeCount: number
+  collectCount: number
+}
+
+/** 评论 */
+export interface CommentVO {
+  id: number
+  postId: number
+  userId: number
+  authorNickname: string
+  authorAvatar: string | null
+  content: string
+  createTime: string
+}
+
+/**
+ * 交易订单。状态码与后端 TradeOrder 常量一一对应。
+ *
+ * 订单状态与资金状态是独立字段：纠纷期间订单可能停在"已签收"，
+ * 但资金仍在托管中，单一状态字段表达不了这个中间态。
+ */
+export interface TradeOrderVO {
+  id: number
+  orderNo: string
+  itemId: number
+  buyerId: number
+  sellerId: number
+  amount: number
+  orderStatus: number
+  fundStatus: number
+  createTime: string
+  payTime: string | null
+  shipTime: string | null
+  receiveTime: string | null
+  finishTime: string | null
+  /** 展示字段，由后端批量补齐 */
+  postId: number | null
+  itemTitle: string | null
+  itemCover: string | null
+  buyerNickname: string | null
+  sellerNickname: string | null
+}
+
+export const ORDER_STATUS_LABEL: Record<number, string> = {
+  10: '待付款',
+  20: '待发货',
+  30: '待收货',
+  40: '待确认',
+  50: '已完成',
+  90: '已取消',
+  91: '退款中',
+  92: '已退款',
+}
+
+export const FUND_STATUS_LABEL: Record<number, string> = {
+  0: '未托管',
+  1: '资金托管中',
+  2: '已放款',
+  3: '已退回',
+}
+
+/** 指标时间点 */
+export interface MetricPoint {
+  dt: string
+  value: number
+}
+
+/** 数据质量结果 */
+export interface DqResultVO {
+  id: number
+  ruleCode: string
+  checkDate: string
+  status: 'PASS' | 'WARN' | 'FAIL'
+  actualValue: string | null
+  expectedValue: string | null
+  detail: string | null
+  checkedAt: string | null
 }

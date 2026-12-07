@@ -22,12 +22,24 @@ spring:
     url: jdbc:mysql://localhost:3306/youwu_test?useUnicode=true&characterEncoding=utf8&useSSL=false&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true
     username: youwu_test
     password: youwu_test_pw
+    hikari:
+      # 100 线程抢购测试需要足够的并发连接；线程会阻塞在商品行锁上，
+      # 这个值只影响连接池，不放宽任何业务约束。
+      maximum-pool-size: 50
 
 app:
   jwt:
     # 测试专用固定密钥，长度 >= 32 字节。与生产 JWT_SECRET 无任何关系。
     secret: test-only-jwt-secret-do-not-use-in-production-0123456789
     expire-hours: 1
+  clickhouse:
+    enabled: false
+  kafka:
+    enabled: false
+  outbox:
+    enabled: false
+  counter:
+    flush-enabled: false
 
 logging:
   level:

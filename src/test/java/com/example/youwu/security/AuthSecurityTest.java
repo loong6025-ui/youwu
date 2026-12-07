@@ -146,6 +146,28 @@ class AuthSecurityTest {
         assertThat(错误响应特征(密码错误)).isEqualTo(错误响应特征(用户不存在));
     }
 
+    @Test
+    @DisplayName("请求结束后 UserContext 被清理，线程复用不会串号")
+    void 请求结束后上下文被清理() throws Exception {
+        mockMvc.perform(post("/api/user/register")
+                .contentType("application/json")
+                .content("""
+                        {"username":"%s","password":"%s"}""".formatted(TEST_USERNAME, TEST_PASSWORD)));
+
+        String loginBody = mockMvc.perform(post("/api/user/login")
+                        .contentType("application/json")
+                        .content("""
+                                {"username":"%s","password":"%s"}""".formatted(TEST_USERNAME, TEST_PASSWORD)))
+                .andReturn().getResponse().getContentAsString();
+        String token = extractToken(loginBody);
+
+        mockMvc.perform(get("/api/user/me").header("Authorization", "Bearer " + token))
+                .andExpect(jsonPath("$.code").value(200));
+
+        // Tomcat 复用线程：请求结束后必须清空，否则下一个请求会读到上一个用户的 userId
+        assertThat(UserContext.get()).isNull();
+    }
+
     private String 错误响应特征(String body) {
         return body.replaceAll("\"data\"\\s*:\\s*null", "");
     }

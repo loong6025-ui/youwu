@@ -1,9 +1,9 @@
 package com.example.youwu.mapper;
 
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
-import com.example.youwu.entity.Orders;
+import com.example.youwu.entity.MetricDef;
 import org.apache.ibatis.annotations.Mapper;
 
 @Mapper
-public interface OrderMapper extends BaseMapper<Orders> {
+public interface MetricDefMapper extends BaseMapper<MetricDef> {
 }

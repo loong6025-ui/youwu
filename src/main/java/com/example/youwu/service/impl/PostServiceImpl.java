@@ -2,6 +2,7 @@ package com.example.youwu.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.example.youwu.common.ContentGuard;
+import com.example.youwu.data.event.EventTypes;
 import com.example.youwu.dto.CreatePostRequest;
 import com.example.youwu.dto.ItemSpec;
 import com.example.youwu.entity.Item;
@@ -9,6 +10,9 @@ import com.example.youwu.entity.Post;
 import com.example.youwu.exception.BizException;
 import com.example.youwu.mapper.ItemMapper;
 import com.example.youwu.mapper.PostMapper;
+import com.example.youwu.service.CounterService;
+import com.example.youwu.service.OutboxService;
+import com.example.youwu.service.PostInteractionService;
 import com.example.youwu.service.PostService;
 import com.example.youwu.vo.PostVO;
 import lombok.RequiredArgsConstructor;
@@ -16,7 +20,9 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 @Slf4j
 @Service
@@ -26,6 +32,9 @@ public class PostServiceImpl implements PostService {
     private final PostMapper postMapper;
     private final ItemMapper itemMapper;
     private final ContentGuard contentGuard;
+    private final OutboxService outboxService;
+    private final CounterService counterService;
+    private final PostInteractionService postInteractionService;
 
     @Override
     @Transactional
@@ -57,6 +66,15 @@ public class PostServiceImpl implements PostService {
         post.setCommentCount(0);
 
         postMapper.insert(post);
+
+        Map<String, Object> props = new HashMap<>();
+        props.put("postId", post.getId());
+        props.put("hasItem", itemId != null);
+        if (itemId != null) {
+            props.put("itemId", itemId);
+        }
+        outboxService.record(EventTypes.POST_CREATED, userId, "post", post.getId(),
+                request.getItem() == null ? null : request.getItem().getPrice(), props);
         return post.getId();
     }
 
@@ -66,21 +84,32 @@ public class PostServiceImpl implements PostService {
         if (vo == null) {
             throw BizException.notFound("帖子不存在或已删除");
         }
-        // 浏览数用原子自增，不做"读出来 +1 再写回" —— 后者在并发下会丢计数
-        postMapper.update(null, new com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper<Post>()
-                .eq(Post::getId, postId)
-                .setSql("view_count = view_count + 1"));
+        // 浏览数走 Redis 计数，避免每次读都更新 MySQL 热点行；定时任务再落库
+        counterService.incrementView(postId);
+        postInteractionService.enrich(List.of(vo));
         return vo;
     }
 
     @Override
     public List<PostVO> listByUser(Long userId, int offset, int size) {
-        return postMapper.selectByUserId(userId, offset, clampSize(size));
+        List<PostVO> posts = postMapper.selectByUserId(userId, offset, clampSize(size));
+        postInteractionService.enrich(posts);
+        return posts;
     }
 
     @Override
     public List<PostVO> feed(int offset, int size) {
-        return postMapper.selectFeed(Math.max(offset, 0), clampSize(size));
+        List<PostVO> posts = postMapper.selectFeed(Math.max(offset, 0), clampSize(size));
+        postInteractionService.enrich(posts);
+        return posts;
+    }
+
+    @Override
+    public List<PostVO> feedFollowing(Long userId, int offset, int size) {
+        List<PostVO> posts = postMapper.selectFollowingFeed(
+                userId, Math.max(offset, 0), clampSize(size));
+        postInteractionService.enrich(posts);
+        return posts;
     }
 
     @Override
@@ -104,10 +133,17 @@ public class PostServiceImpl implements PostService {
 
         post.setItemId(itemId);
         postMapper.updateById(post);
+
+        Map<String, Object> props = new HashMap<>();
+        props.put("postId", postId);
+        props.put("itemId", itemId);
+        outboxService.record(EventTypes.ITEM_ATTACHED, userId, "item", itemId,
+                spec.getPrice(), props);
         return itemId;
     }
 
     @Override
+    @Transactional
     public void deletePost(Long postId, Long userId) {
         // 逻辑删除：置状态而不是物理删除，保留数据用于审计与纠纷举证。
         // 条件更新保证只有作者本人能删，且重复删除的影响行数为 0。
@@ -120,6 +156,9 @@ public class PostServiceImpl implements PostService {
         if (affected == 0) {
             throw BizException.notFound("帖子不存在或无权删除");
         }
+
+        outboxService.record(EventTypes.POST_DELETED, userId, "post", postId,
+                null, Map.of("postId", postId));
     }
 
     private Long createItem(Long userId, ItemSpec spec, String fallbackTitle, String fallbackDesc) {

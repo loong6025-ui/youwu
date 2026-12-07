@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.example.youwu.entity.Post;
 import com.example.youwu.vo.PostVO;
 import org.apache.ibatis.annotations.Param;
+import org.apache.ibatis.annotations.Update;
 
 import java.util.List;
 
@@ -28,4 +29,43 @@ public interface PostMapper extends BaseMapper<Post> {
 
     /** 按 ID 查详情。带 user_id 条件时用于越权校验；为 null 时查公开帖子 */
     PostVO selectVoById(@Param("id") Long id);
+
+    /**
+     * Redis 计数批量落库。
+     * 用增量而不是覆盖，避免并发下丢失其他实例/其他窗口的计数。
+     */
+    @Update("""
+            UPDATE post
+            SET view_count = view_count + #{viewDelta},
+                like_count = like_count + #{likeDelta},
+                collect_count = collect_count + #{collectDelta}
+            WHERE id = #{postId}
+            """)
+    int incrementCounts(@Param("postId") Long postId,
+                        @Param("viewDelta") long viewDelta,
+                        @Param("likeDelta") long likeDelta,
+                        @Param("collectDelta") long collectDelta);
+
+    /** 点赞/收藏切换时直接改计数，GREATEST 防止并发下减成负数 */
+    @Update("""
+            UPDATE post
+            SET like_count = GREATEST(0, like_count + #{likeDelta}),
+                collect_count = GREATEST(0, collect_count + #{collectDelta})
+            WHERE id = #{postId}
+            """)
+    int updateInteractionCounts(@Param("postId") Long postId,
+                                @Param("likeDelta") int likeDelta,
+                                @Param("collectDelta") int collectDelta);
+
+    /** 关注流：只看当前用户关注的人的帖子 */
+    List<PostVO> selectFollowingFeed(@Param("userId") Long userId,
+                                     @Param("offset") int offset,
+                                     @Param("size") int size);
+
+    @Update("""
+            UPDATE post
+            SET comment_count = GREATEST(0, comment_count + #{delta})
+            WHERE id = #{postId}
+            """)
+    int incrementCommentCount(@Param("postId") Long postId, @Param("delta") int delta);
 }

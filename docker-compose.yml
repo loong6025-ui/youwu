@@ -1,0 +1,90 @@
+# ============================================================================
+# 有物 · 数据平台基础设施
+#
+# 只包含 Redis / Kafka / ClickHouse。
+# MySQL 继续用本机已安装的实例（3306 已被占用，避免迁移数据）。
+#
+# 使用：
+#   docker compose up -d
+#   docker compose ps
+#   docker compose logs -f kafka
+#
+# ★ .env 中的 CLICKHOUSE_PASSWORD 必填；compose 与 Spring Boot 共用它。
+# ============================================================================
+
+name: youwu-data
+
+services:
+  redis:
+    image: redis:7-alpine
+    container_name: youwu-redis
+    command: ["redis-server", "--appendonly", "yes"]
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  kafka:
+    image: apache/kafka:3.9.0
+    container_name: youwu-kafka
+    ports:
+      - "9092:9092"
+    environment:
+      # 单节点 KRaft：broker + controller 同一进程，不需要 ZooKeeper。
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
+      # 应用跑在宿主机上，所以 advertised 用 localhost；
+      # 如果以后把 app 也放进 compose，需要再加一个内部 listener。
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://localhost:9092
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      # 单节点必须把副本因子降到 1，否则内部 topic 创建失败。
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
+    volumes:
+      - kafka-data:/var/lib/kafka/data
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 >/dev/null 2>&1"]
+      interval: 10s
+      timeout: 10s
+      retries: 20
+
+  clickhouse:
+    image: clickhouse/clickhouse-server:24.8
+    container_name: youwu-clickhouse
+    ports:
+      - "8123:8123"   # HTTP / JDBC
+      - "9000:9000"   # native
+    environment:
+      CLICKHOUSE_DB: youwu
+      CLICKHOUSE_USER: youwu
+      # ★ 必填：缺失时 compose 直接报错，避免空密码启动。
+      CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:?CLICKHOUSE_PASSWORD is required}
+      CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: 1
+    volumes:
+      - clickhouse-data:/var/lib/clickhouse
+      - ./scripts/clickhouse-init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    ulimits:
+      nofile:
+        soft: 262144
+        hard: 262144
+    healthcheck:
+      test: ["CMD-SHELL", "wget --spider -q http://localhost:8123/ping || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
+volumes:
+  redis-data:
+  kafka-data:
+  clickhouse-data:

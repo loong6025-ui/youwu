@@ -18,12 +18,13 @@
 - ✅ 新增配置项时，同步更新 `.env.example`
 - ✅ 涉及密钥的代码，先问自己：这个值会不会出现在 `git diff` 里？
 
-**当前已知违规（M0 必须修复）**：
-- `src/main/resources/application.yaml:9` — 数据库密码明文
-- `src/main/java/com/example/aishop/utils/JwtUtil.java:14` — JWT 密钥硬编码在源码
-- `.gitignore` — 未忽略任何配置文件
+**存量违规（已修复，2026-09）**：
+- ✅ `application.yaml` 数据库密码改为 `${DB_PASSWORD}`，无默认值
+- ✅ `JwtUtil` 改为从 `JwtProperties` 注入，密钥走 `${JWT_SECRET}`
+- ✅ `.gitignore` 已忽略 `.env` / `application-local.yaml` / `*.pem` / `*.key`
+- ✅ 包名已从 `com.example.aishop` 改为 `com.example.youwu`
 
-> 该仓库目前**还没有任何提交**，密钥只在暂存区。首次提交前修掉即可，无需改写历史。
+> 首次提交前已处理，无需改写历史。新增配置项仍必须同步 `.env.example`，且不提供默认值。
 
 ### 2. 数据与权限
 
@@ -85,6 +86,20 @@
 - 新接口必须：① 定义错误码 ② 参数校验（`@Valid`）③ 考虑越权
 - 写"为什么"的注释，不写"是什么"。`// 用户ID` 是噪音
 
+### 数据平台纪律（2026-12 新增）
+
+> 目标岗位要求"数据平台 + Agent"。以下规则防止把数据平台做成"到处 double write、Agent 乱查库"的演示玩具。
+
+- **关键领域事件必须走 Outbox**：发帖/下单/支付等不可丢事件，在业务事务里同时写 `outbox` 表，由发布器异步发 Kafka；**禁止**"先写 MySQL 再直接发 Kafka"的双写
+- **Agent 不得直接执行 LLM 生成的 SQL**：只能调用 `metric_def` 中的预定义模板；模板只允许参数绑定，禁止字符串拼接
+- **ClickHouse 使用只读账号**：只允许 `SELECT` 白名单表；强制 `LIMIT` 与 `max_execution_time`；禁止 `system.*`、DDL/DML
+- **分析查询走 ClickHouse**：MySQL 只做 OLTP；不要在 MySQL 上跑大范围聚合/全表扫描
+- **指标口径必须进 `metric_def`**：一个 code 一个定义一个 SQL 模板，变更升 version；禁止在 Controller/前端硬编码同名指标
+- **事件 `userId` 从 `UserContext` 注入**：不接受前端传参，更不接受 LLM 传参
+- **交易指标不得掺合成数据**：`gmv` / `order_cnt` / `pay_rate` 只统计真实业务事件，SQL 必须排除 `trace_id LIKE 'seed-%'`；压测数据只用于 PV/DAU/CTR
+- **消费端必须幂等**：`event_id` 去重；Kafka 是"至少一次"，不能假设不重复
+- **v1 不拆微服务、不上 Flink**：分钟级指标用 ClickHouse 物化视图 + 定时任务；Flink 是规模变大后的演进，且作为独立作业运行，不塞进 Spring Boot 容器
+
 ### 错误码
 
 | 码 | 含义 |
@@ -107,10 +122,17 @@
 | 后端 | Spring Boot 4.1.1 + Java 17（建议升 21） | |
 | AI 框架 | **Spring AI 2.0.1** | ⚠️ **必须是 2.0 线**。1.1.x 只支持 Boot 3.5，装不上 |
 | ORM | **`mybatis-plus-spring-boot4-starter:3.5.17`** | ✅ 已验证。**不是** `-spring-boot3-starter` |
-| 数据库 | MySQL 8.0 + Redis 7 | |
+| OLTP | MySQL 8.0 | 交易、用户、商品；不放分析大表 |
+| 缓存 | Redis 7 | 计数、缓存、限流、事件去重 |
+| 消息 | Kafka 3.x（KRaft） | 数据平台事件总线；单机开发用，不承诺高可用 |
+| OLAP | ClickHouse 24.x | 事件明细 + 分钟指标；Agent 使用只读账号 |
 | 前端 | React 19 + TS + Vite | |
 | 样式 | Tailwind CSS v4 + **shadcn/ui** | ⚠️ 不要引入 Element Plus 类组件库，那是后台管理系统长相 |
 | 动效 | Magic UI / Aceternity UI | 选择性引入，只用于展示性位置 |
+
+> **数据平台链路（2026-12 决策）**：`/api/track` 与 Outbox → Kafka → 消费者 → ClickHouse → 指标字典 → 看板/Agent。
+> **暂不上 Flink**：分钟级指标用 ClickHouse 物化视图 + 定时任务；Flink 作为规模变大后的演进，且作为独立作业运行，不塞进 Spring Boot 容器。
+> 完整方案与取舍见 `docs/数据平台改造方案.md`。
 
 ### 已验证的技术事实（2026-09-20 实测，勿凭记忆推翻）
 
@@ -155,6 +177,10 @@ npm run lint && npm run test
 2. `ConcurrentOrderTest` — 100 线程抢购同一商品，断言恰好 1 单成功
 3. `PetToolsSecurityTest` — 构造越权 prompt，断言工具无法查他人数据
 4. `OutputGuardTest` — PII / 导流话术拦截
+5. `OutboxPublisherTest` — 业务成功但 Kafka 不可用时，事件留在 outbox 并可重发
+6. `TrackEventIdempotencyTest` — 重复 `event_id` 不重复入库
+7. `MetricDefinitionTest` — 指标字典的 SQL 模板只允许参数绑定，拒绝拼接
+8. `DqRuleTest` — 新鲜度/量级/对账规则的 PASS/WARN/FAIL 判定
 
 ### 遇到不确定时
 
@@ -166,7 +192,9 @@ npm run lint && npm run test
 
 ## 七、当前状态
 
-- **阶段**：M0 之前（地基加固尚未开始）
-- **已有**：Spring Boot 骨架、User/Orders 实体、6 个 REST 接口、JWT/BCrypt 工具、PPT
-- **待办**：见 `docs/产品与工程蓝图.md` §6.6 存量整改清单 与 §9.2 迭代计划
-- **包名**：建议 M0 一并从 `com.example.aishop` 改为 `com.example.youwu`（越早越省事）
+- **阶段**：P0 交易正确性、M3 交易闭环（想要 → 模拟支付 → 发货 → 收货 → 完成 + 订单页）、P1 数据链路、P2 指标/缓存/计数、P3 数据质量规则表 + 看板、P4 数据 Agent、P5 物灵（多物灵管理 + 独立上下文 + 原帖链接 + SSE 流式）、M2 社交互动（点赞/收藏/关注/评论/关注流）已完成；进入演示、简历与真实 AI 评测阶段
+- **已有**：Spring Boot 4.1.1 单体、JWT/BCrypt + `UserContext`、发帖/信息流/交易状态机、模拟支付与订单页、Kafka/ClickHouse/Redis 数据链路、指标字典与指标 API、Redis 缓存与计数落库、`dq_rule`/`dq_result` 数据质量、数据看板、Spring AI `ChatClient` + `@Tool` 数据 Agent、多物灵（人格卡 + 独立上下文 + 站内搜索链接 + SSE）、点赞/收藏/关注/评论、React 前端（瀑布流 + 发布页 + 订单页 + 数据助手 + 物灵 + 关注流 + 数据看板）
+- **数据口径**：交易指标（GMV/支付订单/支付转化率）只统计真实业务事件，排除 `trace_id LIKE 'seed-%'`；100 万条 seed 只用于 PV/DAU/CTR 压测
+- **下一步**：用真实 AI Key 做更多联调与成本观测；补演示录屏/README 截图；准备简历投递
+- **包名**：已从 `com.example.aishop` 改为 `com.example.youwu`，勿再改回
+- **边界**：Mock 支付、单机 Docker Compose、ClickHouse 内置 100 万条合成事件用于演示；不吹生产级

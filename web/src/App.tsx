@@ -7,6 +7,11 @@ import { FeedPage } from '@/pages/FeedPage'
 import { LoginPage } from '@/pages/LoginPage'
 import { PostDetailPage } from '@/pages/PostDetailPage'
 import { PublishPage } from '@/pages/PublishPage'
+import { AgentPage } from '@/pages/AgentPage'
+import { PetPage } from '@/pages/PetPage'
+import { FollowingPage } from '@/pages/FollowingPage'
+import { DashboardPage } from '@/pages/DashboardPage'
+import { OrdersPage } from '@/pages/OrdersPage'
 import { useAuth } from '@/store/auth'
 
 const queryClient = new QueryClient({
@@ -45,8 +50,13 @@ function Layout() {
         <div className="mx-auto max-w-[1200px]">
           <Routes>
             <Route path="/" element={<FeedPage />} />
+            <Route path="/following" element={<FollowingPage />} />
             <Route path="/p/:postId" element={<PostDetailPage />} />
             <Route path="/publish" element={<PublishPage />} />
+            <Route path="/orders" element={<OrdersPage />} />
+            <Route path="/agent" element={<AgentPage />} />
+            <Route path="/pet" element={<PetPage />} />
+            <Route path="/dashboard" element={<DashboardPage />} />
             <Route path="/login" element={<LoginPage />} />
             {/* 尚未实现的页面显式重定向，避免出现白屏 */}
             <Route path="*" element={<Navigate to="/" replace />} />

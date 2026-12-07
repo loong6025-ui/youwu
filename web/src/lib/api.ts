@@ -52,12 +52,14 @@ interface RequestOptions {
   body?: unknown
   /** 公开接口不需要令牌，显式声明可避免无谓的 header */
   auth?: boolean
+  /** 额外请求头，例如下单的 Idempotency-Key */
+  headers?: Record<string, string>
 }
 
 async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
-  const { method = 'GET', body, auth = true } = options
+  const { method = 'GET', body, auth = true, headers: extraHeaders } = options
 
-  const headers: Record<string, string> = {}
+  const headers: Record<string, string> = { ...extraHeaders }
   if (body !== undefined) {
     headers['Content-Type'] = 'application/json'
   }
@@ -99,7 +101,11 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
 
 export const api = {
   get: <T,>(path: string, auth = true) => request<T>(path, { method: 'GET', auth }),
-  post: <T,>(path: string, body?: unknown, auth = true) =>
-    request<T>(path, { method: 'POST', body, auth }),
+  post: <T,>(
+    path: string,
+    body?: unknown,
+    auth = true,
+    headers?: Record<string, string>,
+  ) => request<T>(path, { method: 'POST', body, auth, headers }),
   del: <T,>(path: string) => request<T>(path, { method: 'DELETE' }),
 }

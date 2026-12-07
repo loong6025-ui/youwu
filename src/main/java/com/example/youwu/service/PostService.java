@@ -19,6 +19,9 @@ public interface PostService {
     /** 发现流 */
     List<PostVO> feed(int offset, int size);
 
+    /** 关注流：只看当前用户关注的人的帖子 */
+    List<PostVO> feedFollowing(Long userId, int offset, int size);
+
     /**
      * 给已有帖子补挂宝贝。
      * 这条路径支撑了一个重要场景：今天发的是纯分享，明天想卖了 ——

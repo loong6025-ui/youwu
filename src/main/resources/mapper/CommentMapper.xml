@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<mapper namespace="com.example.youwu.mapper.CommentMapper">
+
+    <resultMap id="commentVOMap" type="com.example.youwu.vo.CommentVO">
+        <id     column="id"              property="id"/>
+        <result column="post_id"         property="postId"/>
+        <result column="user_id"         property="userId"/>
+        <result column="author_nickname"  property="authorNickname"/>
+        <result column="author_avatar"   property="authorAvatar"/>
+        <result column="content"         property="content"/>
+        <result column="create_time"     property="createTime"/>
+    </resultMap>
+
+    <select id="selectByPostId" resultMap="commentVOMap">
+        SELECT c.id, c.post_id, c.user_id, c.content, c.create_time,
+               u.nickname AS author_nickname,
+               u.avatar_url AS author_avatar
+        FROM comment c
+        JOIN `user` u ON u.id = c.user_id
+        WHERE c.post_id = #{postId}
+          AND c.status = 1
+        ORDER BY c.id DESC
+        LIMIT #{offset}, #{size}
+    </select>
+
+</mapper>

@@ -44,8 +44,10 @@ public class JwtInterceptor implements HandlerInterceptor {
     private static final List<PublicRule> PUBLIC_RULES = List.of(
             new PublicRule(HttpMethod.POST, "/api/user/register"),
             new PublicRule(HttpMethod.POST, "/api/user/login"),
+            new PublicRule(HttpMethod.POST, "/api/track"),
             new PublicRule(HttpMethod.GET, "/api/feed"),
             new PublicRule(HttpMethod.GET, "/api/posts/*"),
+            new PublicRule(HttpMethod.GET, "/api/posts/*/comments"),
             new PublicRule(HttpMethod.GET, "/api/users/*"),
             new PublicRule(HttpMethod.GET, "/api/users/*/posts"),
             new PublicRule(HttpMethod.GET, "/api/items/*")

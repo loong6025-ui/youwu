@@ -47,5 +47,10 @@ public class PostVO {
     private Integer collectCount;
     private Integer commentCount;
 
+    /** 当前登录用户是否已点赞/收藏/关注作者；未登录时均为 false */
+    private boolean liked;
+    private boolean collected;
+    private boolean followed;
+
     private LocalDateTime createTime;
 }

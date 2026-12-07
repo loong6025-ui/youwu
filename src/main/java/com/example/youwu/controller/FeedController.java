@@ -1,6 +1,7 @@
 package com.example.youwu.controller;
 
 import com.example.youwu.common.Result;
+import com.example.youwu.security.UserContext;
 import com.example.youwu.service.PostService;
 import com.example.youwu.vo.PostVO;
 import lombok.RequiredArgsConstructor;
@@ -32,5 +33,13 @@ public class FeedController {
     public Result<List<PostVO>> discover(@RequestParam(defaultValue = "0") int offset,
                                          @RequestParam(defaultValue = "20") int size) {
         return Result.success(postService.feed(offset, size));
+    }
+
+    /** 关注流：只看当前用户关注的人的帖子 */
+    @GetMapping("/following")
+    public Result<List<PostVO>> following(@RequestParam(defaultValue = "0") int offset,
+                                          @RequestParam(defaultValue = "20") int size) {
+        return Result.success(
+                postService.feedFollowing(UserContext.require(), offset, size));
     }
 }

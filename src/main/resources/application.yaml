@@ -12,6 +12,13 @@ spring:
   application:
     name: youwu
 
+  # 没有 AI Key 时（AI_CHAT_MODEL=none）不存在 ChatModel，
+  # Spring AI 的 ChatClientAutoConfiguration 会因缺少 ChatModel 启动失败。
+  # 排除它，由 DataAgentService 自己按 ObjectProvider<ChatModel> 决定是否构建 ChatClient。
+  autoconfigure:
+    exclude:
+      - org.springframework.ai.model.chat.client.autoconfigure.ChatClientAutoConfiguration
+
   # 本地开发便利性：自动读取项目根目录的 .env（该文件已被 .gitignore 忽略）。
   #
   # 为什么需要这个：
@@ -32,6 +39,39 @@ spring:
     username: ${DB_USERNAME:root}
     # ★ 无默认值：未配置时启动直接失败
     password: ${DB_PASSWORD}
+
+  # 数据平台：Redis 计数/缓存/去重；Kafka 事件总线。
+  # 主机/端口不是敏感信息，给本地默认值；密码走环境变量。
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+      timeout: 2s
+
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    admin:
+      # Kafka 没起时只告警，不阻止应用启动；便于先开发业务、后起数据栈
+      fail-fast: false
+    producer:
+      acks: all
+      retries: 3
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+      properties:
+        enable.idempotence: true
+        linger.ms: 20
+    consumer:
+      group-id: ${KAFKA_CONSUMER_GROUP:youwu-metrics}
+      auto-offset-reset: earliest
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      # 处理成功后再提交，避免"先提交后失败"丢消息
+      enable-auto-commit: false
+      max-poll-records: 500
+    listener:
+      ack-mode: manual
 
   # 物灵（AI）—— M4 由物灵模块实际使用。
   #
@@ -54,6 +94,11 @@ spring:
     openai:
       api-key: ${AI_API_KEY:}
       base-url: ${AI_BASE_URL:}
+      chat:
+        options:
+          # 配了 Key 时改成 deepseek-chat / qwen-plus / gpt-4o-mini 等
+          model: ${AI_MODEL:gpt-4o-mini}
+          temperature: 0.2
 
 server:
   port: ${SERVER_PORT:8080}
@@ -63,6 +108,38 @@ app:
     # ★ 无默认值：未配置时启动直接失败。长度须 >= 32 字节（HS256 要求）
     secret: ${JWT_SECRET}
     expire-hours: ${JWT_EXPIRE_HOURS:24}
+
+  clickhouse:
+    # 默认关闭：不启用时不会创建 JdbcTemplate，也不会要求密码
+    enabled: ${CLICKHOUSE_ENABLED:false}
+    url: ${CLICKHOUSE_URL:jdbc:clickhouse://localhost:8123/youwu}
+    # 写入走 HTTP 接口，避开 JDBC 0.9.0 prepared INSERT 的解析器问题
+    http-url: ${CLICKHOUSE_HTTP_URL:http://localhost:8123}
+    username: ${CLICKHOUSE_USER:youwu}
+    # 密码无默认值；启用时由 ClickHouseConfig 校验，缺失则启动失败
+    password: ${CLICKHOUSE_PASSWORD:}
+    read-only-username: ${CLICKHOUSE_READONLY_USER:youwu_ro}
+    read-only-password: ${CLICKHOUSE_READONLY_PASSWORD:}
+
+  kafka:
+    # 默认关闭 topic 自动创建；起 Kafka 后设为 true
+    enabled: ${KAFKA_ENABLED:false}
+
+  outbox:
+    # 默认开启；测试环境关闭，避免定时任务干扰单元测试
+    enabled: ${OUTBOX_ENABLED:true}
+    publish-interval-ms: ${OUTBOX_PUBLISH_INTERVAL_MS:1000}
+    batch-size: ${OUTBOX_BATCH_SIZE:100}
+    max-retry: ${OUTBOX_MAX_RETRY:5}
+
+  metric:
+    # 指标查询结果缓存时间；指标分钟级更新，60 秒足够
+    cache-ttl-seconds: ${METRIC_CACHE_TTL_SECONDS:60}
+
+  counter:
+    # 浏览/点赞计数落库任务；测试环境关闭
+    flush-enabled: ${COUNTER_FLUSH_ENABLED:true}
+    flush-interval-ms: ${COUNTER_FLUSH_INTERVAL_MS:60000}
 
 mybatis-plus:
   configuration:

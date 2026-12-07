@@ -4,7 +4,9 @@ import com.example.youwu.common.Result;
 import com.example.youwu.dto.CreatePostRequest;
 import com.example.youwu.dto.ItemSpec;
 import com.example.youwu.security.UserContext;
+import com.example.youwu.service.PostInteractionService;
 import com.example.youwu.service.PostService;
+import com.example.youwu.vo.InteractionVO;
 import com.example.youwu.vo.PostVO;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -25,6 +27,7 @@ import java.util.List;
 public class PostController {
 
     private final PostService postService;
+    private final PostInteractionService postInteractionService;
 
     /** 发布。item 字段可空 —— 这就是整个产品的核心分叉 */
     @PostMapping
@@ -52,6 +55,20 @@ public class PostController {
     public Result<Void> delete(@PathVariable Long postId) {
         postService.deletePost(postId, UserContext.require());
         return Result.success();
+    }
+
+    /** 点赞切换：返回最新点赞/收藏状态与计数 */
+    @PostMapping("/{postId}/like")
+    public Result<InteractionVO> like(@PathVariable Long postId) {
+        return Result.success(
+                postInteractionService.toggleLike(UserContext.require(), postId));
+    }
+
+    /** 收藏切换 */
+    @PostMapping("/{postId}/collect")
+    public Result<InteractionVO> collect(@PathVariable Long postId) {
+        return Result.success(
+                postInteractionService.toggleCollect(UserContext.require(), postId));
     }
 
     /** 某个用户的公开帖子。个人主页用，公开访问 */

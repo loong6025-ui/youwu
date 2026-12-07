@@ -5,8 +5,7 @@
 <mapper namespace="com.example.youwu.mapper.ItemMapper">
 
     <!--
-      原子锁定商品。M3 下单流程的入口，现在先把语句备好并纳入 XML 校验
-      （MyBatis 会在启动时检查映射完整性，缺语句的接口方法会直接暴露）。
+      原子锁定商品：下单流程的入口。
 
       为什么不能写成 "selectById 判断 status 再 updateById"：
       两条语句之间存在时间窗口，两个并发请求可能同时读到 status=0，

@@ -14,7 +14,7 @@ export function FeedPage() {
       queryKey: ['feed'],
       initialPageParam: 0,
       queryFn: ({ pageParam }) =>
-        api.get<PostVO[]>(`/api/feed?offset=${pageParam}&size=${PAGE_SIZE}`, false),
+        api.get<PostVO[]>(`/api/feed?offset=${pageParam}&size=${PAGE_SIZE}`),
       getNextPageParam: (lastPage, allPages) =>
         // 返回不满一页说明到底了
         lastPage.length < PAGE_SIZE ? undefined : allPages.length * PAGE_SIZE,

@@ -146,7 +146,7 @@ export function PublishPage() {
             <button
               type="button"
               onClick={() => {
-                // M1 先占位。图片上传走 StorageService（M3 接 MinIO），
+                // 图片上传暂未接对象存储，当前用 URL 列表占位。
                 // 这里不接真实文件选择，避免留下假的上传路径误导后续开发。
                 setError('图片上传将在接入对象存储后开放，当前可先发布纯文字内容')
               }}
