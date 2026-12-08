@@ -7,6 +7,7 @@ import com.example.youwu.entity.PetProfile;
 import com.example.youwu.exception.BizException;
 import com.example.youwu.mapper.PetChatMessageMapper;
 import com.example.youwu.mapper.PetProfileMapper;
+import com.example.youwu.service.AgentTelemetry;
 import com.example.youwu.vo.PetChatResponse;
 import com.example.youwu.vo.PetMessageVO;
 import com.example.youwu.vo.PetProfileVO;
@@ -61,16 +62,19 @@ public class PetService {
     private final PetProfileMapper petProfileMapper;
     private final PetChatMessageMapper petChatMessageMapper;
     private final PetTools petTools;
+    private final AgentTelemetry telemetry;
 
     public PetService(ObjectProvider<ChatModel> chatModelProvider,
                       PetProfileMapper petProfileMapper,
                       PetChatMessageMapper petChatMessageMapper,
-                      PetTools petTools) {
+                      PetTools petTools,
+                      AgentTelemetry telemetry) {
         ChatModel chatModel = chatModelProvider.getIfAvailable();
         this.chatClient = chatModel == null ? null : ChatClient.builder(chatModel).build();
         this.petProfileMapper = petProfileMapper;
         this.petChatMessageMapper = petChatMessageMapper;
         this.petTools = petTools;
+        this.telemetry = telemetry;
         log.info("物灵初始化: {}", chatClient == null ? "规则降级模式" : "Spring AI 模式");
     }
 
@@ -162,31 +166,38 @@ public class PetService {
         PetContext context = buildContext(profile, card);
         saveMessage(petId, userId, "user", message, null);
 
-        String answer = null;
-        String mode = "rule-based";
-        if (chatClient != null) {
-            try {
-                answer = chatClient.prompt()
-                        .system(systemPrompt(context))
-                        .user(message)
-                        .tools(petTools)
-                        .call()
-                        .content();
-                if (answer != null && !answer.isBlank()) {
-                    mode = "spring-ai";
-                } else {
-                    answer = null;
+        String mode = chatClient == null ? "rule-based" : "spring-ai";
+        AgentTelemetry.Run run = telemetry.begin(userId, "pet", mode);
+        try {
+            String answer = null;
+            if (chatClient != null) {
+                try {
+                    answer = chatClient.prompt()
+                            .system(systemPrompt(context))
+                            .user(message)
+                            .tools(petTools)
+                            .call()
+                            .content();
+                    if (answer == null || answer.isBlank()) {
+                        answer = null;
+                        mode = "rule-based";
+                    }
+                } catch (Exception e) {
+                    mode = "rule-based";
+                    log.warn("物灵 Spring AI 调用失败，降级规则模式", e);
                 }
-            } catch (Exception e) {
-                log.warn("物灵 Spring AI 调用失败，降级规则模式", e);
             }
-        }
-        if (answer == null) {
-            answer = fallback(card, message);
-        }
+            if (answer == null) {
+                answer = fallback(card, message);
+            }
 
-        saveMessage(petId, userId, "pet", answer, mode);
-        return new PetChatResponse(answer, mode);
+            saveMessage(petId, userId, "pet", answer, mode);
+            run.success(mode);
+            return new PetChatResponse(answer, mode);
+        } catch (Exception e) {
+            run.failure(mode, e);
+            throw e;
+        }
     }
 
     /**
@@ -201,6 +212,9 @@ public class PetService {
         PetContext context = buildContext(profile, card);
         saveMessage(petId, userId, "user", message, null);
 
+        String mode = chatClient == null ? "rule-based" : "spring-ai";
+        AgentTelemetry.Run run = telemetry.beginStreaming(userId, "pet", mode);
+
         SseEmitter emitter = new SseEmitter(120_000L);
         if (chatClient == null) {
             try {
@@ -208,8 +222,10 @@ public class PetService {
                 emitter.send(SseEmitter.event().name("meta").data("rule-based"));
                 emitter.send(SseEmitter.event().data(answer));
                 saveMessage(petId, userId, "pet", answer, "rule-based");
+                run.success("rule-based");
                 emitter.complete();
             } catch (Exception e) {
+                run.failure("rule-based", e);
                 emitter.completeWithError(e);
             }
             return emitter;
@@ -218,45 +234,55 @@ public class PetService {
         try {
             emitter.send(SseEmitter.event().name("meta").data("spring-ai"));
         } catch (IOException e) {
+            run.failure("spring-ai", e);
             emitter.completeWithError(e);
             return emitter;
         }
 
         StringBuilder full = new StringBuilder();
-        chatClient.prompt()
-                .system(systemPrompt(context))
-                .user(message)
-                .tools(petTools)
-                .stream()
-                .content()
-                .subscribe(
-                        token -> {
-                            full.append(token);
-                            try {
-                                emitter.send(SseEmitter.event().data(token));
-                            } catch (IOException e) {
-                                emitter.completeWithError(e);
-                            }
-                        },
-                        error -> {
-                            log.warn("物灵 SSE 流失败", error);
-                            try {
-                                emitter.send(SseEmitter.event().name("error")
-                                        .data("物灵暂时走神了，请重试"));
-                            } catch (IOException ignored) {
-                                // 客户端可能已断开
-                            }
-                            emitter.complete();
-                        },
-                        () -> {
-                            try {
-                                saveMessage(petId, userId, "pet", full.toString(), "spring-ai");
+        try {
+            chatClient.prompt()
+                    .system(systemPrompt(context))
+                    .user(message)
+                    .tools(petTools)
+                    .stream()
+                    .content()
+                    .subscribe(
+                            token -> {
+                                full.append(token);
+                                try {
+                                    emitter.send(SseEmitter.event().data(token));
+                                } catch (IOException e) {
+                                    run.failure("spring-ai", e);
+                                    emitter.completeWithError(e);
+                                }
+                            },
+                            error -> {
+                                log.warn("物灵 SSE 流失败", error);
+                                run.failure("spring-ai", error);
+                                try {
+                                    emitter.send(SseEmitter.event().name("error")
+                                            .data("物灵暂时走神了，请重试"));
+                                } catch (IOException ignored) {
+                                    // 客户端可能已断开
+                                }
                                 emitter.complete();
-                            } catch (Exception e) {
-                                emitter.completeWithError(e);
+                            },
+                            () -> {
+                                try {
+                                    saveMessage(petId, userId, "pet", full.toString(), "spring-ai");
+                                    run.success("spring-ai");
+                                    emitter.complete();
+                                } catch (Exception e) {
+                                    run.failure("spring-ai", e);
+                                    emitter.completeWithError(e);
+                                }
                             }
-                        }
-                );
+                    );
+        } catch (Exception e) {
+            run.failure("spring-ai", e);
+            emitter.completeWithError(e);
+        }
         return emitter;
     }
 

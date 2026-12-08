@@ -1,5 +1,5 @@
 import { useMutation } from '@tanstack/react-query'
-import { Bot, Send, Sparkles, BarChart3, ShieldCheck, FileText } from 'lucide-react'
+import { Bot, Send, Sparkles, BarChart3, ShieldAlert, ShieldCheck, FileText } from 'lucide-react'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Button } from '@/components/ui/button'
@@ -17,6 +17,7 @@ const QUICK_ASKS = [
 
 export function AgentPage() {
   const { user } = useAuth()
+  const isAdmin = user?.role === 'ADMIN'
   const [question, setQuestion] = useState('')
   const [answer, setAnswer] = useState('')
   const [mode, setMode] = useState('')
@@ -62,6 +63,21 @@ export function AgentPage() {
         </p>
         <Link to="/login">
           <Button className="mt-5" size="sm">去登录</Button>
+        </Link>
+      </div>
+    )
+  }
+
+  if (!isAdmin) {
+    return (
+      <div className="mx-auto max-w-2xl py-16 text-center">
+        <ShieldAlert className="mx-auto size-10 text-muted" strokeWidth={1.5} />
+        <h1 className="mt-4 text-xl font-semibold text-fg">仅数据管理员可见</h1>
+        <p className="mt-2 text-sm text-muted">
+          数据助手能查询 GMV、订单数和数据质量，不对普通账户开放。
+        </p>
+        <Link to="/">
+          <Button variant="outline" className="mt-5" size="sm">返回发现页</Button>
         </Link>
       </div>
     )

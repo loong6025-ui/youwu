@@ -3,6 +3,8 @@ package com.example.youwu.pet;
 import com.example.youwu.entity.PetProfile;
 import com.example.youwu.mapper.PetChatMessageMapper;
 import com.example.youwu.mapper.PetProfileMapper;
+import com.example.youwu.service.AgentTelemetry;
+import com.example.youwu.service.TrackService;
 import com.example.youwu.vo.PetChatResponse;
 import com.example.youwu.vo.PetProfileVO;
 import org.junit.jupiter.api.BeforeEach;
@@ -38,13 +40,17 @@ class PetServiceTest {
     @Mock
     private PetTools petTools;
 
+    @Mock
+    private TrackService trackService;
+
     private PetService petService;
 
     @BeforeEach
     void setUp() {
         when(chatModelProvider.getIfAvailable()).thenReturn(null);
         petService = new PetService(
-                chatModelProvider, petProfileMapper, petChatMessageMapper, petTools);
+                chatModelProvider, petProfileMapper, petChatMessageMapper, petTools,
+                new AgentTelemetry(trackService));
     }
 
     @Test

@@ -98,10 +98,24 @@ public class PostServiceImpl implements PostService {
     }
 
     @Override
-    public List<PostVO> feed(int offset, int size) {
-        List<PostVO> posts = postMapper.selectFeed(Math.max(offset, 0), clampSize(size));
+    public List<PostVO> feed(int offset, int size, String keyword) {
+        List<PostVO> posts = postMapper.selectFeed(
+                Math.max(offset, 0), clampSize(size), normalizeKeyword(keyword));
         postInteractionService.enrich(posts);
         return posts;
+    }
+
+    /**
+     * 搜索词做长度收敛，避免超长 LIKE 拖慢查询。
+     * 这里不转义 % / _ —— 它们是 MySQL LIKE 的通配符，用户输入 "%"
+     * 最多变成宽匹配，不会造成注入；真正防注入的是 #{} 参数绑定。
+     */
+    private String normalizeKeyword(String keyword) {
+        if (keyword == null || keyword.isBlank()) {
+            return null;
+        }
+        String trimmed = keyword.trim();
+        return trimmed.length() > 50 ? trimmed.substring(0, 50) : trimmed;
     }
 
     @Override

@@ -37,13 +37,17 @@ class DataAgentServiceTest {
     @Mock
     private DataQualityService dataQualityService;
 
+    @Mock
+    private TrackService trackService;
+
     private DataAgentService agentService;
 
     @BeforeEach
     void setUp() {
         when(chatModelProvider.getIfAvailable()).thenReturn(null);
         agentService = new DataAgentService(
-                chatModelProvider, metricTools, metricService, dataQualityService);
+                chatModelProvider, metricTools, metricService, dataQualityService,
+                new AgentTelemetry(trackService, Runnable::run));
     }
 
     @Test
@@ -52,7 +56,7 @@ class DataAgentServiceTest {
         when(metricTools.weeklyReport(any(LocalDate.class), any(LocalDate.class)))
                 .thenReturn("weekly-report");
 
-        AgentChatResponse response = agentService.chat("帮我生成周报");
+        AgentChatResponse response = agentService.chat(1L, "帮我生成周报");
 
         assertThat(response.answer()).isEqualTo("weekly-report");
         assertThat(response.mode()).isEqualTo("rule-based");
@@ -66,7 +70,7 @@ class DataAgentServiceTest {
         when(metricService.listDefinitions()).thenReturn(List.of(
                 new MetricDefVO("gmv", "成交额", "desc", "def", "元", "day", 1)));
 
-        AgentChatResponse response = agentService.chat("最近 GMV 怎么样");
+        AgentChatResponse response = agentService.chat(1L, "最近 GMV 怎么样");
 
         assertThat(response.answer()).contains("100");
         assertThat(response.mode()).isEqualTo("rule-based");
@@ -83,7 +87,7 @@ class DataAgentServiceTest {
                 "mysql_gmv", new BigDecimal("10.00"),
                 "gmv_diff", BigDecimal.ZERO));
 
-        AgentChatResponse response = agentService.chat("数据质量怎么样");
+        AgentChatResponse response = agentService.chat(1L, "数据质量怎么样");
 
         assertThat(response.answer()).contains("事件量", "GMV 对账差额");
         assertThat(response.mode()).isEqualTo("rule-based");

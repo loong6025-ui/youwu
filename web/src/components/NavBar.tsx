@@ -14,19 +14,25 @@ import { useAuth } from '@/store/auth'
  * 小屏（< md）改为底部 tab 栏。
  */
 
-const NAV_ITEMS = [
+const NAV_ITEMS: Array<{
+  to: string
+  icon: typeof Home
+  label: string
+  adminOnly?: boolean
+}> = [
   { to: '/', icon: Home, label: '发现' },
   { to: '/following', icon: Compass, label: '关注' },
   { to: '/publish', icon: PlusSquare, label: '发布' },
   { to: '/orders', icon: ReceiptText, label: '订单' },
-  { to: '/agent', icon: Bot, label: '数据助手' },
+  { to: '/agent', icon: Bot, label: '数据助手', adminOnly: true },
   { to: '/pet', icon: PawPrint, label: '物灵' },
-  { to: '/dashboard', icon: BarChart3, label: '数据看板' },
+  { to: '/dashboard', icon: BarChart3, label: '数据看板', adminOnly: true },
 ]
 
 export function NavBar() {
   const { pathname } = useLocation()
   const { user, logout } = useAuth()
+  const items = NAV_ITEMS.filter((item) => !item.adminOnly || user?.role === 'ADMIN')
 
   return (
     <>
@@ -41,7 +47,7 @@ export function NavBar() {
         </Link>
 
         <div className="flex flex-1 flex-col items-center gap-2">
-          {NAV_ITEMS.map(({ to, icon: Icon, label }) => {
+          {items.map(({ to, icon: Icon, label }) => {
             const active = pathname === to
             return (
               <Link

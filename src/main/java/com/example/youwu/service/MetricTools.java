@@ -35,9 +35,11 @@ public class MetricTools {
 
     private final MetricService metricService;
     private final DataQualityService dataQualityService;
+    private final AgentTelemetry telemetry;
 
     @Tool(name = "listMetrics", description = "列出数据平台当前可用的全部指标，包括编码、名称、单位、口径")
     public String listMetrics() {
+        telemetry.toolCalled("listMetrics");
         try {
             return json(metricService.listDefinitions());
         } catch (Exception e) {
@@ -50,6 +52,7 @@ public class MetricTools {
             @ToolParam(description = "指标编码，例如 gmv、dau、pv、order_cnt") String code,
             @ToolParam(description = "开始日期，格式 yyyy-MM-dd；不传默认 7 天前", required = false) String start,
             @ToolParam(description = "结束日期，格式 yyyy-MM-dd；不传默认今天", required = false) String end) {
+        telemetry.toolCalled("queryMetric");
         try {
             LocalDate e = parseDate(end, LocalDate.now());
             LocalDate s = parseDate(start, e.minusDays(6));
@@ -71,6 +74,7 @@ public class MetricTools {
             @ToolParam(description = "区间 A 结束日期 yyyy-MM-dd") String endA,
             @ToolParam(description = "区间 B 开始日期 yyyy-MM-dd") String startB,
             @ToolParam(description = "区间 B 结束日期 yyyy-MM-dd") String endB) {
+        telemetry.toolCalled("compareMetric");
         try {
             BigDecimal a = sum(metricService.query(code, LocalDate.parse(startA), LocalDate.parse(endA)));
             BigDecimal b = sum(metricService.query(code, LocalDate.parse(startB), LocalDate.parse(endB)));
@@ -96,6 +100,7 @@ public class MetricTools {
 
     @Tool(name = "checkDataQuality", description = "检查数据新鲜度、事件量、重复事件和 GMV 对账差额")
     public String checkDataQuality() {
+        telemetry.toolCalled("checkDataQuality");
         try {
             return json(dataQualityService.summary(LocalDate.now()));
         } catch (Exception e) {
@@ -107,6 +112,7 @@ public class MetricTools {
     public String draftWeeklyReport(
             @ToolParam(description = "开始日期 yyyy-MM-dd；不传默认 7 天前", required = false) String start,
             @ToolParam(description = "结束日期 yyyy-MM-dd；不传默认今天", required = false) String end) {
+        telemetry.toolCalled("draftWeeklyReport");
         LocalDate e = parseDate(end, LocalDate.now());
         LocalDate s = parseDate(start, e.minusDays(6));
         return weeklyReport(s, e);

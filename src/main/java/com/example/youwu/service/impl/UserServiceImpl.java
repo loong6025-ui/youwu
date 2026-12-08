@@ -37,6 +37,7 @@ public class UserServiceImpl implements UserService {
                 : request.getNickname());
         user.setCreditScore(100);
         user.setStatus(0);
+        user.setRole("USER");
 
         try {
             userMapper.insert(user);
@@ -77,5 +78,13 @@ public class UserServiceImpl implements UserService {
             throw BizException.notFound("用户不存在");
         }
         return user;
+    }
+
+    @Override
+    public void requireAdmin(Long userId) {
+        User user = getById(userId);
+        if (!"ADMIN".equalsIgnoreCase(user.getRole())) {
+            throw BizException.forbidden("仅数据管理员可访问");
+        }
     }
 }

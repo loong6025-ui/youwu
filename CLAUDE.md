@@ -33,6 +33,7 @@
 - ❌ **绝不**接受来自大模型的 `userId` 参数 —— 一律从 `UserContext` 取
 - ✅ 所有按 ID 的查询，SQL 里**必须**带 `AND user_id = #{currentUserId}`
   - 不要"先查出来再在 Java 里比对"，那样容易漏
+- ✅ 经营数据接口（`/api/metrics/**`、`/api/dq/**`、`/api/agent/**`）必须校验 `role = 'ADMIN'`；登录 != 有权看 GMV
 - ✅ `UserContext`（ThreadLocal）在 `finally` 里**必须** `clear()`
   - Tomcat 复用线程，不清理会导致 A 的请求读到 B 的 userId，是极严重的越权
 - ✅ 手机号等 PII 加密存储，接口只返回掩码
@@ -181,6 +182,8 @@ npm run lint && npm run test
 6. `TrackEventIdempotencyTest` — 重复 `event_id` 不重复入库
 7. `MetricDefinitionTest` — 指标字典的 SQL 模板只允许参数绑定，拒绝拼接
 8. `DqRuleTest` — 新鲜度/量级/对账规则的 PASS/WARN/FAIL 判定
+9. `AgentTelemetryTest` — Agent 开始/结束事件、失败不影响主流程、流式不绑定 ThreadLocal
+10. `DataAgentEvalTest` — 20 条固定问题的规则模式评估集
 
 ### 遇到不确定时
 
@@ -193,8 +196,9 @@ npm run lint && npm run test
 ## 七、当前状态
 
 - **阶段**：P0 交易正确性、M3 交易闭环（想要 → 模拟支付 → 发货 → 收货 → 完成 + 订单页）、P1 数据链路、P2 指标/缓存/计数、P3 数据质量规则表 + 看板、P4 数据 Agent、P5 物灵（多物灵管理 + 独立上下文 + 原帖链接 + SSE 流式）、M2 社交互动（点赞/收藏/关注/评论/关注流）已完成；进入演示、简历与真实 AI 评测阶段
-- **已有**：Spring Boot 4.1.1 单体、JWT/BCrypt + `UserContext`、发帖/信息流/交易状态机、模拟支付与订单页、Kafka/ClickHouse/Redis 数据链路、指标字典与指标 API、Redis 缓存与计数落库、`dq_rule`/`dq_result` 数据质量、数据看板、Spring AI `ChatClient` + `@Tool` 数据 Agent、多物灵（人格卡 + 独立上下文 + 站内搜索链接 + SSE）、点赞/收藏/关注/评论、React 前端（瀑布流 + 发布页 + 订单页 + 数据助手 + 物灵 + 关注流 + 数据看板）
+- **已有**：Spring Boot 4.1.1 单体、JWT/BCrypt + `UserContext`、发帖/信息流（支持关键词搜索）/交易状态机、模拟支付与订单页、Kafka/ClickHouse/Redis 数据链路、指标字典与指标 API、Redis 缓存与计数落库、`dq_rule`/`dq_result` 数据质量、数据看板（仅 ADMIN）、Spring AI `ChatClient` + `@Tool` 数据 Agent（仅 ADMIN）、多物灵（人格卡 + 独立上下文 + 站内搜索链接 + SSE）、点赞/收藏/关注/评论、React 前端（瀑布流 + 搜索 + 发布页 + 订单页 + 数据助手 + 物灵 + 关注流 + 数据看板）
 - **数据口径**：交易指标（GMV/支付订单/支付转化率）只统计真实业务事件，排除 `trace_id LIKE 'seed-%'`；100 万条 seed 只用于 PV/DAU/CTR 压测
+- **Agent 观测与评估**：`AgentTelemetry` 发 `ai_chat_started/finished`（mode/latency/tool_count/tools/success）；`DataAgentEvalTest` 覆盖 20 条规则模式回归，`scripts/smoke/agent-eval.ps1` 用于真实模型手动评估
 - **下一步**：用真实 AI Key 做更多联调与成本观测；补演示录屏/README 截图；准备简历投递
 - **包名**：已从 `com.example.aishop` 改为 `com.example.youwu`，勿再改回
 - **边界**：Mock 支付、单机 Docker Compose、ClickHouse 内置 100 万条合成事件用于演示；不吹生产级

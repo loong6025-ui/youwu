@@ -20,7 +20,9 @@ public interface PostMapper extends BaseMapper<Post> {
      * 分页用 offset。代价是深翻页时会有"内容漂移"（前面的帖子被删/新增导致
      * 后续页错位），在作品集规模下可接受；M2 引入游标分页时再改。
      */
-    List<PostVO> selectFeed(@Param("offset") int offset, @Param("size") int size);
+    List<PostVO> selectFeed(@Param("offset") int offset,
+                            @Param("size") int size,
+                            @Param("keyword") String keyword);
 
     /** 某个用户的帖子（个人主页用） */
     List<PostVO> selectByUserId(@Param("userId") Long userId,

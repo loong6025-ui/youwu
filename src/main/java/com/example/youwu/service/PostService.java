@@ -16,8 +16,8 @@ public interface PostService {
     /** 某用户的帖子列表（个人主页） */
     List<PostVO> listByUser(Long userId, int offset, int size);
 
-    /** 发现流 */
-    List<PostVO> feed(int offset, int size);
+    /** 发现流；keyword 为空时是普通信息流，非空时按标题/正文/标签/商品名过滤 */
+    List<PostVO> feed(int offset, int size, String keyword);
 
     /** 关注流：只看当前用户关注的人的帖子 */
     List<PostVO> feedFollowing(Long userId, int offset, int size);

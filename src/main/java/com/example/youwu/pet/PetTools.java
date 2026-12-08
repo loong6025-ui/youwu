@@ -5,6 +5,7 @@ import com.example.youwu.entity.Item;
 import com.example.youwu.entity.Post;
 import com.example.youwu.mapper.ItemMapper;
 import com.example.youwu.mapper.PostMapper;
+import com.example.youwu.service.AgentTelemetry;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -33,10 +34,12 @@ public class PetTools {
 
     private final PostMapper postMapper;
     private final ItemMapper itemMapper;
+    private final AgentTelemetry telemetry;
 
     @Tool(name = "searchPosts", description = "搜索站内公开帖子，返回标题、摘要、标签和可点击链接")
     public String searchPosts(
             @ToolParam(description = "关键词，例如 胶片、相机、键盘") String keyword) {
+        telemetry.toolCalled("searchPosts");
         try {
             return json(queryPosts(keyword));
         } catch (Exception e) {
@@ -48,6 +51,7 @@ public class PetTools {
     public String searchItems(
             @ToolParam(description = "关键词，例如 胶片机、机械键盘；可为空") String keyword,
             @ToolParam(description = "最高价，单位元；不传表示不限", required = false) String maxPrice) {
+        telemetry.toolCalled("searchItems");
         try {
             return json(queryItems(keyword, maxPrice));
         } catch (Exception e) {
@@ -57,6 +61,7 @@ public class PetTools {
 
     @Tool(name = "getItemDetail", description = "查看某个在售商品的详情，包括描述、价格、成色和原帖链接")
     public String getItemDetail(@ToolParam(description = "商品ID") Long itemId) {
+        telemetry.toolCalled("getItemDetail");
         try {
             Item item = itemMapper.selectById(itemId);
             if (item == null || item.getStatus() == null || item.getStatus() != Item.STATUS_ON_SALE) {

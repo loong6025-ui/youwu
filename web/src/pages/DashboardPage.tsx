@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { BarChart3, RefreshCw } from 'lucide-react'
+import { BarChart3, RefreshCw, ShieldAlert } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { Button } from '@/components/ui/button'
 import { Badge, EmptyState } from '@/components/ui/misc'
@@ -66,6 +66,7 @@ function TrendChart({ points }: { points: MetricPoint[] }) {
 export function DashboardPage() {
   const { user } = useAuth()
   const queryClient = useQueryClient()
+  const isAdmin = user?.role === 'ADMIN'
   const end = new Date()
   const start = new Date(end.getTime() - 6 * DATE_MS)
   const startDate = isoDate(start)
@@ -77,13 +78,13 @@ export function DashboardPage() {
       api.get<Record<string, MetricPoint[]>>(
         `/api/metrics/overview?start=${startDate}&end=${endDate}`,
       ),
-    enabled: Boolean(user),
+    enabled: isAdmin,
   })
 
   const dq = useQuery({
     queryKey: ['dq-results'],
     queryFn: () => api.get<DqResultVO[]>('/api/dq/results'),
-    enabled: Boolean(user),
+    enabled: isAdmin,
   })
 
   const runDq = useMutation({
@@ -104,6 +105,21 @@ export function DashboardPage() {
     )
   }
 
+  if (!isAdmin) {
+    return (
+      <div className="mx-auto max-w-2xl py-16 text-center">
+        <ShieldAlert className="mx-auto size-10 text-muted" strokeWidth={1.5} />
+        <h1 className="mt-4 text-xl font-semibold text-fg">仅数据管理员可见</h1>
+        <p className="mt-2 text-sm text-muted">
+          GMV、订单数、数据质量属于经营数据，不对普通账户开放。
+        </p>
+        <Link to="/">
+          <Button variant="outline" className="mt-5" size="sm">返回发现页</Button>
+        </Link>
+      </div>
+    )
+  }
+
   const metrics = overview.data ?? {}
   const gmv = sum(metrics.gmv)
   const orderCount = sum(metrics.order_cnt)
@@ -111,6 +127,7 @@ export function DashboardPage() {
   const pv = sum(metrics.pv)
   const dau = Math.round(avg(metrics.dau))
   const ctr = avg(metrics.feed_ctr) * 100
+  const aiCalls = sum(metrics.ai_call_cnt)
 
   const cards = [
     { label: '7 日真实 GMV', value: `¥${formatPrice(gmv)}` },
@@ -119,6 +136,7 @@ export function DashboardPage() {
     { label: '浏览量', value: formatCount(pv) },
     { label: '日均 DAU', value: formatCount(dau) },
     { label: '信息流 CTR', value: `${ctr.toFixed(1)}%` },
+    { label: 'AI 调用', value: formatCount(aiCalls) },
   ]
 
   return (

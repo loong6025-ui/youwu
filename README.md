@@ -145,7 +145,7 @@ npm run dev
 2. 点左侧导航的 **＋** 进入发布页
 3. 填个标题 → **直接发布** → 得到一条纯分享帖
 4. 再发一条 → **打开「要卖吗？」开关** → 填价格 → 发布 → 得到一件在卖的闲置
-5. 回到首页，两种内容混在同一条瀑布流里
+5. 回到首页，两种内容混在同一条瀑布流里；顶部搜索框按标题、正文、标签、商品名过滤
 6. 点进在卖的那条 → **想要** → 自动跳到「我的订单」→ **模拟支付**
 7. 换卖家账号登录 → 订单页「我卖出的」→ **确认发货**
 8. 换回买家 → **确认收货** → **确认完成并放款**
@@ -184,6 +184,10 @@ npm run dev
   `listMetrics / queryMetric / compareMetric / checkDataQuality / draftWeeklyReport`。
 - **无 Key**：自动规则降级，仍然用真实 ClickHouse / MySQL 指标回答；
   接口返回 `mode=rule-based`，不会 500。
+- **调用观测**：每次数据 Agent / 物灵对话发 `ai_chat_started` / `ai_chat_finished`
+  事件，带 `mode`、`latency_ms`、`tool_count`、`tools`、`success`
+  （SSE 流式的工具调用发生在 Reactor 线程，`tool_count` 记为 0）；看板的
+  「AI 调用」卡片来自 `ai_call_cnt` 指标。埋点异步发送，失败不会影响对话。
 
 启用真实模型（编辑 `.env`）：
 
@@ -268,6 +272,23 @@ POST /api/orders/{id}/cancel            待付款取消，商品回到在售
 
 ## 数据看板与数据质量
 
+> **权限**：GMV、订单数、数据质量属于经营数据，`/dashboard`、`/agent`、
+> `/api/metrics/**`、`/api/dq/**`、`/api/agent/**` 只对 `role = 'ADMIN'` 开放。
+> 普通账户访问后端返回 `403`，前端隐藏入口并显示无权限页。
+
+把某个账号提升为数据管理员：
+
+```sql
+UPDATE youwu.`user` SET role = 'ADMIN' WHERE username = '你的用户名';
+```
+
+已有数据库升级：
+
+```bash
+mysql -uroot -p --default-character-set=utf8mb4 youwu \
+  < scripts/migrations/2026-12-08-user-role.sql
+```
+
 前端：`/dashboard`。后端：
 
 ```
@@ -276,7 +297,7 @@ GET  /api/dq/results
 POST /api/dq/run
 ```
 
-- 指标卡：7 日真实 GMV、真实支付订单、发帖、PV、日均 DAU、信息流 CTR。
+- 指标卡：7 日真实 GMV、真实支付订单、发帖、PV、日均 DAU、信息流 CTR、AI 调用。
 - 趋势图：7 天真实 GMV（内联 SVG，不引入图表库）。
 - **口径**：GMV / 支付订单 / 支付转化率只统计真实下单与支付产生的
   `order_paid` 事件，SQL 显式排除 `trace_id LIKE 'seed-%'` 的压测数据；
@@ -307,7 +328,8 @@ ai-shop/
 │   ├── schema.sql            建库脚本
 │   └── smoke/
 │       ├── api-smoke.sh      端到端冒烟测试（18 项）
-│       └── trade-smoke.ps1   交易闭环 + 数据链路冒烟
+│       ├── trade-smoke.ps1   交易闭环 + 数据链路冒烟
+│       └── agent-eval.ps1    Data Agent 20 问题评估
 ├── src/main/java/com/example/youwu/
 │   ├── common/               Result / ErrorCode / ContentGuard（内容安全）
 │   ├── config/               JWT 配置 / MyBatis-Plus / WebMvc
@@ -365,6 +387,19 @@ powershell -ExecutionPolicy Bypass -File scripts/smoke/trade-smoke.ps1
 它会注册随机卖家/买家，走完「发布 → 下单（幂等）→ 模拟支付 → 重复支付 409 →
 发货 → 收货 → 完成」，然后等待 Outbox → Kafka → ClickHouse，校验真实 GMV
 包含这笔订单，并运行 GMV 对账规则。
+
+### 数据 Agent 评估
+
+后端启动后：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts/smoke/agent-eval.ps1
+```
+
+20 个固定问题，打印 `spring-ai` / `rule-based` 模式与关键词命中情况。
+无 Key 的确定性回归在 `DataAgentEvalTest`（20 条，进 CI）；有 Key 的真实模型
+评估用上面的脚本手动跑。观测事件由 `AgentTelemetry` 统一发送，指标卡在
+`/dashboard` 的「AI 调用」。
 
 ---
 

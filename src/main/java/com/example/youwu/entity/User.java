@@ -40,6 +40,9 @@ public class User {
     /** 0 正常 1 封禁 */
     private Integer status;
 
+    /** USER 普通用户 / ADMIN 数据管理员。经营数据接口只对 ADMIN 开放 */
+    private String role;
+
     private LocalDateTime createTime;
 
     private LocalDateTime updateTime;

@@ -33,6 +33,7 @@ CREATE TABLE `user`
     `phone`        VARCHAR(255)          DEFAULT NULL COMMENT '手机号，AES-GCM 加密存储，接口只返回掩码',
     `credit_score` INT          NOT NULL DEFAULT 100 COMMENT '信用分 0-150，初始 100',
     `status`       TINYINT      NOT NULL DEFAULT 0 COMMENT '0正常 1封禁',
+    `role`         VARCHAR(16)  NOT NULL DEFAULT 'USER' COMMENT 'USER 普通用户 / ADMIN 数据管理员',
     `create_time`  DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
     `update_time`  DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
     UNIQUE KEY `uk_username` (`username`)

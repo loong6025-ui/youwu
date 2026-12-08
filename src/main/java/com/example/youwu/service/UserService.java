@@ -15,4 +15,7 @@ public interface UserService {
     User findByUsername(String username);
 
     User getById(Long userId);
+
+    /** 经营数据接口的管理员校验；非 ADMIN 抛 403 */
+    void requireAdmin(Long userId);
 }

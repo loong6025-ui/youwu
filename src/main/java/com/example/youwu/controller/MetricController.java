@@ -1,7 +1,9 @@
 package com.example.youwu.controller;
 
 import com.example.youwu.common.Result;
+import com.example.youwu.security.UserContext;
 import com.example.youwu.service.MetricService;
+import com.example.youwu.service.UserService;
 import com.example.youwu.vo.MetricDefVO;
 import com.example.youwu.vo.MetricPoint;
 import lombok.RequiredArgsConstructor;
@@ -29,9 +31,11 @@ import java.util.Map;
 public class MetricController {
 
     private final MetricService metricService;
+    private final UserService userService;
 
     @GetMapping
     public Result<List<MetricDefVO>> list() {
+        requireAdmin();
         return Result.success(metricService.listDefinitions());
     }
 
@@ -41,6 +45,7 @@ public class MetricController {
             @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate start,
             @RequestParam(required = false)
             @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate end) {
+        requireAdmin();
         LocalDate e = end == null ? LocalDate.now() : end;
         LocalDate s = start == null ? e.minusDays(6) : start;
         return Result.success(metricService.overview(s, e));
@@ -53,8 +58,13 @@ public class MetricController {
             @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate start,
             @RequestParam(required = false)
             @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate end) {
+        requireAdmin();
         LocalDate e = end == null ? LocalDate.now() : end;
         LocalDate s = start == null ? e.minusDays(6) : start;
         return Result.success(metricService.query(code, s, e));
+    }
+
+    private void requireAdmin() {
+        userService.requireAdmin(UserContext.require());
     }
 }

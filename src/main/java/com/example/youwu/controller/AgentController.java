@@ -2,7 +2,9 @@ package com.example.youwu.controller;
 
 import com.example.youwu.common.Result;
 import com.example.youwu.dto.AgentChatRequest;
+import com.example.youwu.security.UserContext;
 import com.example.youwu.service.DataAgentService;
+import com.example.youwu.service.UserService;
 import com.example.youwu.vo.AgentChatResponse;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -27,10 +29,13 @@ import java.time.LocalDate;
 public class AgentController {
 
     private final DataAgentService dataAgentService;
+    private final UserService userService;
 
     @PostMapping("/chat")
     public Result<AgentChatResponse> chat(@Valid @RequestBody AgentChatRequest request) {
-        return Result.success(dataAgentService.chat(request.getQuestion()));
+        Long userId = UserContext.require();
+        userService.requireAdmin(userId);
+        return Result.success(dataAgentService.chat(userId, request.getQuestion()));
     }
 
     @GetMapping("/weekly-report")
@@ -39,6 +44,7 @@ public class AgentController {
             @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate start,
             @RequestParam(required = false)
             @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate end) {
+        userService.requireAdmin(UserContext.require());
         LocalDate e = end == null ? LocalDate.now() : end;
         LocalDate s = start == null ? e.minusDays(6) : start;
         return Result.success(dataAgentService.weeklyReport(s, e));

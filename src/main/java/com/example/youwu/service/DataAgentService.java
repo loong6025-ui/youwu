@@ -43,34 +43,52 @@ public class DataAgentService {
     private final MetricTools metricTools;
     private final MetricService metricService;
     private final DataQualityService dataQualityService;
+    private final AgentTelemetry telemetry;
 
     public DataAgentService(ObjectProvider<ChatModel> chatModelProvider,
                             MetricTools metricTools,
                             MetricService metricService,
-                            DataQualityService dataQualityService) {
+                            DataQualityService dataQualityService,
+                            AgentTelemetry telemetry) {
         ChatModel chatModel = chatModelProvider.getIfAvailable();
         this.chatClient = chatModel == null ? null : ChatClient.builder(chatModel).build();
         this.metricTools = metricTools;
         this.metricService = metricService;
         this.dataQualityService = dataQualityService;
+        this.telemetry = telemetry;
         log.info("DataAgent 初始化: {}", chatClient == null ? "规则降级模式" : "Spring AI 模式");
     }
 
-    public AgentChatResponse chat(String question) {
-        if (chatClient != null) {
-            try {
-                String answer = chatClient.prompt()
-                        .system(SYSTEM_PROMPT)
-                        .user(question)
-                        .tools(metricTools)
-                        .call()
-                        .content();
-                return new AgentChatResponse(answer, "spring-ai");
-            } catch (Exception e) {
-                log.warn("Spring AI 调用失败，降级规则模式", e);
+    public AgentChatResponse chat(Long userId, String question) {
+        String mode = chatClient == null ? "rule-based" : "spring-ai";
+        AgentTelemetry.Run run = telemetry.begin(userId, "data_agent", mode);
+        try {
+            if (chatClient != null) {
+                try {
+                    String answer = chatClient.prompt()
+                            .system(SYSTEM_PROMPT)
+                            .user(question)
+                            .tools(metricTools)
+                            .call()
+                            .content();
+                    if (answer != null && !answer.isBlank()) {
+                        run.success("spring-ai");
+                        return new AgentChatResponse(answer, "spring-ai");
+                    }
+                    mode = "rule-based";
+                } catch (Exception e) {
+                    mode = "rule-based";
+                    log.warn("Spring AI 调用失败，降级规则模式", e);
+                }
             }
+
+            String answer = fallback(question);
+            run.success(mode);
+            return new AgentChatResponse(answer, mode);
+        } catch (Exception e) {
+            run.failure(mode, e);
+            throw e;
         }
-        return new AgentChatResponse(fallback(question), "rule-based");
     }
 
     public String weeklyReport(LocalDate start, LocalDate end) {

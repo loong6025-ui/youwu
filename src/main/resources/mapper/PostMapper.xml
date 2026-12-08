@@ -75,6 +75,16 @@
             <include refid="feedColumns"/>
         <include refid="feedJoins"/>
         WHERE p.status = 1
+        <!-- 作品集规模先用 LIKE 做包含匹配；数据量上来后换 FULLTEXT 或独立搜索服务 -->
+        <if test="keyword != null and keyword != ''">
+            AND (
+                p.title LIKE CONCAT('%', #{keyword}, '%')
+                OR p.content LIKE CONCAT('%', #{keyword}, '%')
+                OR CAST(p.tags AS CHAR) LIKE CONCAT('%', #{keyword}, '%')
+                OR i.title LIKE CONCAT('%', #{keyword}, '%')
+                OR i.category LIKE CONCAT('%', #{keyword}, '%')
+            )
+        </if>
         ORDER BY (
             0.7 * LOG10(1 + p.like_count * 1 + p.collect_count * 2
                           + p.comment_count * 3 + p.view_count * 0.05)

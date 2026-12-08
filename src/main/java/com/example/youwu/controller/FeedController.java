@@ -31,8 +31,9 @@ public class FeedController {
      */
     @GetMapping
     public Result<List<PostVO>> discover(@RequestParam(defaultValue = "0") int offset,
-                                         @RequestParam(defaultValue = "20") int size) {
-        return Result.success(postService.feed(offset, size));
+                                         @RequestParam(defaultValue = "20") int size,
+                                         @RequestParam(required = false) String keyword) {
+        return Result.success(postService.feed(offset, size, keyword));
     }
 
     /** 关注流：只看当前用户关注的人的帖子 */

@@ -21,6 +21,8 @@ public class UserVO {
     private String avatarUrl;
     private String bio;
     private Integer creditScore;
+    /** 前端据此决定是否展示数据看板/数据助手入口 */
+    private String role;
     private LocalDateTime createTime;
 
     public static UserVO from(User user) {
@@ -34,6 +36,7 @@ public class UserVO {
         vo.setAvatarUrl(user.getAvatarUrl());
         vo.setBio(user.getBio());
         vo.setCreditScore(user.getCreditScore());
+        vo.setRole(user.getRole() == null ? "USER" : user.getRole());
         vo.setCreateTime(user.getCreateTime());
         return vo;
     }

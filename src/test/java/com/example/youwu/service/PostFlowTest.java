@@ -18,6 +18,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -165,7 +166,7 @@ class PostFlowTest {
         卖货.setItem(itemSpec("199.00", 7));
         postService.createPost(AUTHOR, 卖货);
 
-        List<PostVO> feed = postService.feed(0, 50);
+        List<PostVO> feed = postService.feed(0, 50, null);
 
         List<PostVO> mine = feed.stream()
                 .filter(p -> AUTHOR.equals(p.getUserId()))
@@ -173,6 +174,28 @@ class PostFlowTest {
         assertThat(mine).hasSize(2);
         assertThat(mine).anyMatch(PostVO::isForSale);
         assertThat(mine).anyMatch(p -> !p.isForSale());
+    }
+
+    @Test
+    @DisplayName("发现流支持关键词搜索，只返回匹配内容")
+    void 搜索发现流() {
+        String keyword = "搜索词" + UUID.randomUUID().toString().substring(0, 8);
+        CreatePostRequest 匹配 = new CreatePostRequest();
+        匹配.setTitle(keyword + "胶片机");
+        匹配.setContent("复古相机");
+        postService.createPost(AUTHOR, 匹配);
+
+        CreatePostRequest 不匹配 = new CreatePostRequest();
+        不匹配.setTitle("机械键盘");
+        不匹配.setContent("轴体手感");
+        postService.createPost(AUTHOR, 不匹配);
+
+        List<PostVO> result = postService.feed(0, 50, keyword);
+
+        assertThat(result).extracting(PostVO::getTitle)
+                .contains(keyword + "胶片机")
+                .doesNotContain("机械键盘");
+        assertThat(postService.feed(0, 50, "不存在" + UUID.randomUUID())).isEmpty();
     }
 
     // ---------------------------------------------------------------- 越权

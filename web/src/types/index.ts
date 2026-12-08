@@ -83,6 +83,8 @@ export interface UserVO {
   avatarUrl: string | null
   bio: string | null
   creditScore: number
+  /** USER 普通用户 / ADMIN 数据管理员。经营数据入口只对 ADMIN 展示 */
+  role: string
   createTime: string
 }
 
